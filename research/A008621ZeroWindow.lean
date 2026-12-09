@@ -919,6 +919,43 @@ theorem truncated_moebius_log_of_large_prime {s m B : ℕ} (hs : s.Prime)
     simpa using Nat.mul_le_mul_left s (Nat.pos_of_mem_divisors hk)
   simp [hkm.trans hmB, not_le.mpr (hBs.trans_le hsk), ArithmeticFunction.log_apply]
 
+/-- At the midpoint cutoff a prime above the square root leaves only the
+von Mangoldt value of its cofactor. -/
+theorem midpoint_log_coefficient_large_prime {s m B : ℕ} (hs : s.Prime)
+    (ht : Squarefree (s * m)) (hlo : B * B < s * m)
+    (hhi : s * m < (B + 1) * (B + 1)) (hBs : B < s) :
+    (∑ d ∈ (s * m).divisors, (μ d : ℝ) *
+      (if B < d then Real.log (s * m / d : ℕ) else 0)) =
+    -(μ (s * m) : ℝ) * Λ m := by
+  have hm : 0 < m := by
+    by_contra! h
+    simp [show m = 0 by omega] at hlo
+  have hmB : m ≤ B := by
+    by_contra! h
+    exact (not_le_of_gt hhi) (Nat.mul_le_mul (by omega) (by omega))
+  have hsm : ¬ s ∣ m := hs.coprime_iff_not_dvd.mp (Nat.coprime_of_squarefree_mul ht)
+  have hsum := squarefree_moebius_log_swap ht (fun d => if B < d then 1 else 0)
+  simp only [mul_ite, ite_mul, mul_one, mul_zero, zero_mul] at hsum
+  simp only [mul_ite, mul_zero]
+  rw [hsum, neg_mul, ← mul_neg]
+  congr 1
+  rw [← truncated_moebius_log_of_large_prime hs hsm hm hmB hBs]
+  apply Finset.sum_congr rfl
+  intro k hk
+  have heq : k * (s * m / k) = s * m := Nat.mul_div_cancel' (Nat.mem_divisors.mp hk).1
+  have hcut : B < s * m / k ↔ k ≤ B := by
+    constructor
+    · intro h
+      by_contra! hk'
+      have hge : (B + 1) * (B + 1) ≤ k * (s * m / k) :=
+        Nat.mul_le_mul (by omega) (by omega)
+      exact (not_le_of_gt hhi) (heq ▸ hge)
+    · intro h
+      by_contra! hq
+      have hle : k * (s * m / k) ≤ B * B := Nat.mul_le_mul h hq
+      exact (not_le_of_gt hlo) (heq ▸ hle)
+  simp only [hcut, mul_ite, mul_zero]
+
 end TypeII
 
 #print axioms zeroCorrection_eq_criticalLine_sum
@@ -936,6 +973,7 @@ end TypeII
 #print axioms semiprime_high_typeII_coefficient
 #print axioms squarefree_moebius_log_swap
 #print axioms truncated_moebius_log_of_large_prime
+#print axioms midpoint_log_coefficient_large_prime
 #print axioms vaughan_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
