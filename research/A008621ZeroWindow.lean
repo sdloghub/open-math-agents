@@ -458,6 +458,97 @@ theorem eventually_oppermann_of_window
   exact ⟨prime_of_primeWeight_pos (by rw [heL]; linarith [hb.1]),
     prime_of_primeWeight_pos (by rw [heR]; linarith [hb.2])⟩
 
+section TypeII
+
+open ArithmeticFunction
+open scoped ArithmeticFunction Moebius zeta
+
+private theorem log_derivation_mul (f g : ArithmeticFunction ℝ) :
+    (f * g).pmul ArithmeticFunction.log =
+      (f.pmul ArithmeticFunction.log) * g + f * (g.pmul ArithmeticFunction.log) := by
+  ext n
+  simp only [pmul_apply, ArithmeticFunction.mul_apply, ArithmeticFunction.add_apply, log_apply,
+    Finset.sum_mul, ← Finset.sum_add_distrib]
+  apply Finset.sum_congr rfl
+  intro a ha
+  obtain ⟨heq, hn⟩ := Nat.mem_divisorsAntidiagonal.mp ha
+  have h1 : a.1 ≠ 0 := by
+    intro hz
+    rw [hz, zero_mul] at heq
+    exact hn heq.symm
+  have h2 : a.2 ≠ 0 := by
+    intro hz
+    rw [hz, mul_zero] at heq
+    exact hn heq.symm
+  rw [← heq, Nat.cast_mul, Real.log_mul (by exact_mod_cast h1)
+    (by exact_mod_cast h2)]
+  ring
+
+/-- The unrestricted Type II coefficient is the logarithmic derivative
+of the Dirichlet inverse of zeta. -/
+theorem moebius_mul_vonMangoldt :
+    (μ : ArithmeticFunction ℝ) * Λ = -((μ : ArithmeticFunction ℝ).pmul ArithmeticFunction.log) := by
+  let M : ArithmeticFunction ℝ := μ
+  let Z : ArithmeticFunction ℝ := ζ
+  have hUnit : (1 : ArithmeticFunction ℝ).pmul ArithmeticFunction.log = 0 := by
+    ext n
+    by_cases h : n = 1 <;> simp [pmul_apply, h]
+  have hZ : Z.pmul ArithmeticFunction.log = ArithmeticFunction.log := by
+    ext n
+    by_cases h : n = 0 <;> simp [Z, h]
+  have hMZ : M * Z = 1 := coe_moebius_mul_coe_zeta
+  have hZM : Z * M = 1 := coe_zeta_mul_coe_moebius
+  have h := log_derivation_mul M Z
+  rw [hMZ, hUnit, hZ] at h
+  have h' : M * ArithmeticFunction.log = -(M.pmul ArithmeticFunction.log * Z) := by
+    apply eq_neg_of_add_eq_zero_left
+    simpa only [add_comm] using h.symm
+  change M * Λ = -(M.pmul ArithmeticFunction.log)
+  calc
+    M * Λ = (M * ArithmeticFunction.log) * M := by
+      rw [mul_assoc, log_mul_moebius_eq_vonMangoldt]
+    _ = -((M.pmul ArithmeticFunction.log * Z) * M) := by
+      rw [h']
+      exact _root_.neg_mul (M.pmul ArithmeticFunction.log * Z) M
+    _ = _ := by rw [mul_assoc, hZM, mul_one]
+
+/-- Truncation of an arithmetic function to arguments at most B. -/
+noncomputable def truncateAt (B : ℕ) (f : ArithmeticFunction ℝ) : ArithmeticFunction ℝ :=
+  ⟨fun n => if n ≤ B then f n else 0, by simp⟩
+
+/-- Beyond U*V the cross term between the two finite truncations vanishes.
+This leaves the log-Möbius term and two short convolutions in the
+coefficient to which Poisson summation is applied. -/
+theorem typeII_coefficient_decomposition {U V q : ℕ} (hq : U * V < q) :
+    let M : ArithmeticFunction ℝ := μ
+    ((M - truncateAt U M) * (Λ - truncateAt V Λ)) q =
+      -(μ q : ℝ) * Real.log q - (truncateAt U M * Λ) q -
+        (M * truncateAt V Λ) q := by
+  dsimp only
+  have hcross : (truncateAt U (μ : ArithmeticFunction ℝ) * truncateAt V Λ) q = 0 := by
+    rw [ArithmeticFunction.mul_apply]
+    apply Finset.sum_eq_zero
+    intro a ha
+    have heq := (Nat.mem_divisorsAntidiagonal.mp ha).1
+    by_cases hu : a.1 ≤ U
+    · have hv : ¬ a.2 ≤ V := fun h =>
+        (not_le_of_gt hq) (heq ▸ Nat.mul_le_mul hu h)
+      simp [truncateAt, hv]
+    · simp [truncateAt, hu]
+  have hexpand :
+      ((μ : ArithmeticFunction ℝ) - truncateAt U (μ : ArithmeticFunction ℝ)) *
+          (Λ - truncateAt V Λ) =
+        ((μ : ArithmeticFunction ℝ) * Λ - truncateAt U (μ : ArithmeticFunction ℝ) * Λ) -
+          ((μ : ArithmeticFunction ℝ) * truncateAt V Λ -
+            truncateAt U (μ : ArithmeticFunction ℝ) * truncateAt V Λ) := by
+    rw [_root_.mul_sub, _root_.sub_mul, _root_.sub_mul]
+  rw [hexpand, moebius_mul_vonMangoldt]
+  simp only [sub_eq_add_neg, ArithmeticFunction.add_apply, ArithmeticFunction.neg_apply,
+    pmul_apply, log_apply, intCoe_apply, hcross, neg_zero, add_zero, neg_mul]
+
+end TypeII
+
+#print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
 #print axioms boxTransform_close_to_imaginary
 #print axioms boxMellin_high_band
