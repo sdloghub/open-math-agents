@@ -856,6 +856,24 @@ theorem moebius_marked_semiprime_coefficient {p q U Q : ℕ}
     (fun d hd hne => (hne (Nat.dvd_one.mp (Nat.mem_divisors.mp hd).1)).elim)
   simpa only [mul_one] using h
 
+/-- The two marked-prime contributions of a squarefree semiprime sum to
+minus the logarithm of the product. -/
+theorem semiprime_high_typeII_coefficient {p q U V Q : ℕ}
+    (hp : p.Prime) (hq : q.Prime) (hpq : p ≠ q) (hU : 1 ≤ U)
+    (hUp : U < p) (hUq : U < q) (hVp : V < p) (hVq : V < q) (hQ : Q < p * q) :
+    (∑ r ∈ (p * q).primeFactors, if V < r then Real.log (r : ℝ) *
+      (∑ d ∈ (p * q / r).divisors, (μ d : ℝ) *
+        (if U < d ∧ Q < r * d then 1 else 0)) else 0) = -Real.log (↑(p * q) : ℝ) := by
+  have hr : (p * q).primeFactors = {p, q} := by
+    rw [Nat.primeFactors_mul hp.ne_zero hq.ne_zero, hp.primeFactors, hq.primeFactors]
+    simp
+  rw [hr, Finset.sum_insert (by simpa using hpq), Finset.sum_singleton,
+    if_pos hVp, if_pos hVq, Nat.mul_div_cancel_left q hp.pos, Nat.mul_div_cancel p hq.pos,
+    moebius_marked_semiprime_coefficient hq hU hUq hQ,
+    moebius_marked_semiprime_coefficient hp hU hUp (by simpa [mul_comm] using hQ),
+    Nat.cast_mul, Real.log_mul (by exact_mod_cast hp.ne_zero) (by exact_mod_cast hq.ne_zero)]
+  ring
+
 end TypeII
 
 #print axioms zeroCorrection_eq_criticalLine_sum
@@ -870,6 +888,7 @@ end TypeII
 #print axioms moebius_complementary_boundary
 #print axioms moebius_complementary_boundary_eq_neg_one
 #print axioms moebius_marked_semiprime_coefficient
+#print axioms semiprime_high_typeII_coefficient
 #print axioms vaughan_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
