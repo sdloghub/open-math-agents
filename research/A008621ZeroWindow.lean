@@ -1,0 +1,386 @@
+import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
+import Mathlib.NumberTheory.ArithmeticFunction.VonMangoldt
+import Mathlib.NumberTheory.LSeries.ZetaZeros
+import Mathlib.Tactic
+
+/-!
+# Zero-window criterion for the Oppermann intervals
+
+The high-frequency Mellin bound is proved here. The short-interval explicit
+formula with the remaining density and proper-power estimates is represented
+by a limiting remainder in the transfer theorem. A pointwise upper bound for
+the retained zeros is a separate hypothesis.
+-/
+
+namespace A008621ZeroWindow
+
+open Filter Finset
+open scoped Topology
+
+/-- The two shifted square roots use one grid with spacing one half. -/
+noncomputable def gridPoint (n : ℕ) (right : Bool) : ℝ :=
+  if right then n + 1 / 4 else n - 1 / 4
+
+theorem grid_spacing (n : ℕ) :
+    gridPoint n true - gridPoint n false = 1 / 2 ∧
+    gridPoint (n + 1) false - gridPoint n true = 1 / 2 := by
+  simp only [gridPoint, Bool.false_eq_true, if_false, if_true, Nat.cast_add, Nat.cast_one]
+  constructor <;> ring
+
+theorem left_endpoints (n : ℕ) (hn : 1 ≤ n) :
+    let u := gridPoint n false
+    (((n * (n - 1) : ℕ) : ℝ) = u ^ 2 - u / 2 - 3 / 16) ∧
+    (((n ^ 2 : ℕ) : ℝ) = u ^ 2 + u / 2 + 1 / 16) := by
+  simp only [gridPoint, Bool.false_eq_true, if_false, Nat.cast_mul, Nat.cast_pow,
+    Nat.cast_sub hn, Nat.cast_one]
+  constructor <;> ring
+
+theorem right_endpoints (n : ℕ) :
+    let u := gridPoint n true
+    (((n ^ 2 : ℕ) : ℝ) = u ^ 2 - u / 2 + 1 / 16) ∧
+    (((n * (n + 1) : ℕ) : ℝ) = u ^ 2 + u / 2 - 3 / 16) := by
+  simp only [gridPoint, if_true, Nat.cast_mul, Nat.cast_pow, Nat.cast_add, Nat.cast_one]
+  constructor <;> ring
+
+/-- The normalized Laplace transform of the uniform density on the box. -/
+noncomputable def boxTransform (r : ℝ) (s : ℂ) : ℂ :=
+  let z := s * (r : ℂ)
+  if z = 0 then 1 else Complex.sinh z / z
+
+/-- The box factor is the normalized integral of a complex exponential. -/
+theorem boxTransform_eq_integral {r : ℝ} (hr : 0 < r) (s : ℂ) :
+    boxTransform r s =
+      (∫ v : ℝ in (-r)..r, Complex.exp (s * (v : ℂ))) / (2 * (r : ℂ)) := by
+  have hrC : (r : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr hr.ne'
+  by_cases hs : s = 0
+  · subst s
+    simp only [boxTransform, zero_mul, eq_self, if_true, Complex.exp_zero,
+      intervalIntegral.integral_const, sub_neg_eq_add, add_smul, Complex.real_smul,
+      mul_one]
+    rw [← two_mul, div_self (mul_ne_zero (by norm_num) hrC)]
+  · have hsr : s * (r : ℂ) ≠ 0 := mul_ne_zero hs hrC
+    unfold boxTransform
+    rw [if_neg hsr, integral_exp_mul_complex hs, Complex.sinh, Complex.ofReal_neg, mul_neg]
+    field_simp
+
+/-- Mellin transform for two boxes of radius H/4 and m boxes of radius H/(2*m). -/
+noncomputable def boxMellin (x H : ℝ) (m : ℕ) (s : ℂ) : ℂ :=
+  Complex.exp ((s - 1) * (Real.log x : ℂ)) *
+    boxTransform (H / 4) (s - 1) ^ 2 *
+    boxTransform (H / (2 * m)) (s - 1) ^ m
+
+@[simp] theorem boxMellin_one (x H : ℝ) (m : ℕ) : boxMellin x H m 1 = 1 := by
+  simp [boxMellin, boxTransform]
+
+private theorem norm_sinh_le {z : ℂ} {r : ℝ} (hr : |z.re| ≤ r) :
+    ‖Complex.sinh z‖ ≤ Real.exp r := by
+  have hpos : ‖Complex.exp z‖ ≤ Real.exp r := by
+    rw [Complex.norm_exp]
+    exact Real.exp_le_exp.mpr (le_trans (le_abs_self _) hr)
+  have hneg : ‖Complex.exp (-z)‖ ≤ Real.exp r := by
+    rw [Complex.norm_exp, Complex.neg_re]
+    exact Real.exp_le_exp.mpr (le_trans (neg_le_abs _) hr)
+  rw [Complex.sinh, norm_div]
+  have htwo : ‖(2 : ℂ)‖ = 2 := by norm_num
+  rw [htwo, div_le_iff₀ (by norm_num : (0 : ℝ) < 2)]
+  exact (norm_sub_le _ _).trans (by linarith)
+
+theorem boxTransform_high {r D : ℝ} {s : ℂ}
+    (hr : 0 < r) (hband : |s.re| ≤ 1) (hD : 0 < D) (hHeight : D ≤ |s.im|) :
+    ‖boxTransform r s‖ ≤ Real.exp r / (r * D) := by
+  let z := s * (r : ℂ)
+  have hzRe : z.re = s.re * r := by simp [z, Complex.mul_re]
+  have hzIm : z.im = s.im * r := by simp [z, Complex.mul_im]
+  have hdenom : r * D ≤ ‖z‖ := by
+    calc
+      r * D ≤ r * |s.im| := mul_le_mul_of_nonneg_left hHeight hr.le
+      _ = |z.im| := by rw [hzIm, abs_mul, abs_of_pos hr, mul_comm]
+      _ ≤ ‖z‖ := Complex.abs_im_le_norm z
+  have hz : z ≠ 0 := norm_pos_iff.mp ((mul_pos hr hD).trans_le hdenom)
+  have hn : ‖Complex.sinh z‖ ≤ Real.exp r := by
+    apply norm_sinh_le
+    rw [hzRe, abs_mul, abs_of_pos hr]
+    exact (mul_le_mul_of_nonneg_right hband hr.le).trans_eq (one_mul r)
+  change ‖if z = 0 then 1 else Complex.sinh z / z‖ ≤ _
+  rw [if_neg hz, norm_div]
+  exact div_le_div_of_nonneg_right hn (norm_nonneg _) |>.trans
+    (div_le_div_of_nonneg_left (Real.exp_nonneg _) (mul_pos hr hD) hdenom)
+
+/-- Pointwise decay on the j-th dyadic height band, with the normalization
+and the constant used in the explicit formula. -/
+theorem boxMellin_high_band {x H T : ℝ} {m j : ℕ} {s : ℂ}
+    (hx : 1 ≤ x) (hH : 0 < H) (hT : 0 < T) (hm : 2 ≤ m)
+    (hcut : 8 * (m : ℝ) ≤ H * T) (hRe : 0 ≤ s.re ∧ s.re ≤ 1)
+    (hIm : T * 2 ^ j ≤ |s.im|) :
+    ‖boxMellin x H m s‖ ≤ Real.exp H * (1 / (4 * 2 ^ j)) ^ m := by
+  have hmR : (2 : ℝ) ≤ m := by exact_mod_cast hm
+  have hmPos : (0 : ℝ) < m := by linarith
+  have hShift : |(s - 1).re| ≤ 1 := by
+    rw [Complex.sub_re, Complex.one_re, abs_le]
+    constructor <;> linarith [hRe.1, hRe.2]
+  have himEq : |(s - 1).im| = |s.im| := by simp
+  rw [← himEq] at hIm
+  have hLarge : ‖boxTransform (H / 4) (s - 1)‖ ≤ Real.exp (H / 4) := by
+    have hgt : 0 < T * (2 : ℝ) ^ j := by positivity
+    have hc : (1 : ℝ) ≤ (H / 4) * (T * 2 ^ j) := by
+      have hHT : 4 ≤ H * T := by linarith
+      have hp : (1 : ℝ) ≤ (2 : ℝ) ^ j := one_le_pow₀ (by norm_num)
+      nlinarith [mul_le_mul_of_nonneg_left hp (mul_nonneg hH.le hT.le)]
+    refine (boxTransform_high (by positivity) hShift hgt hIm).trans ?_
+    exact div_le_self (Real.exp_nonneg _) hc
+  have hSmall : ‖boxTransform (H / (2 * m)) (s - 1)‖ ≤
+      Real.exp (H / (2 * m)) * (1 / (4 * 2 ^ j)) := by
+    have hpow : 0 < (2 : ℝ) ^ j := by positivity
+    have hgt : 0 < T * (2 : ℝ) ^ j := by positivity
+    have hmul : 4 * (2 : ℝ) ^ j ≤ (H / (2 * m)) * (T * 2 ^ j) := by
+      have hbase : 4 ≤ H / (2 * (m : ℝ)) * T := by
+        rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
+        linarith
+      rw [← mul_assoc]
+      exact mul_le_mul_of_nonneg_right hbase hpow.le
+    refine (boxTransform_high (by positivity) hShift hgt hIm).trans ?_
+    rw [mul_one_div]
+    exact div_le_div_of_nonneg_left (Real.exp_nonneg _) (by positivity) hmul
+  have hphase : ‖Complex.exp ((s - 1) * (Real.log x : ℂ))‖ ≤ 1 := by
+    rw [Complex.norm_exp, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, mul_zero,
+      sub_zero, Complex.sub_re, Complex.one_re]
+    conv_rhs => rw [← Real.exp_zero]
+    exact Real.exp_le_exp.mpr (mul_nonpos_of_nonpos_of_nonneg (by linarith [hRe.2])
+      (Real.log_nonneg hx))
+  rw [boxMellin, norm_mul, norm_mul, norm_pow, norm_pow]
+  calc
+    _ ≤ Real.exp (H / 4) ^ 2 * (Real.exp (H / (2 * m)) * (1 / (4 * 2 ^ j))) ^ m := by
+      refine mul_le_mul ?_ (pow_le_pow_left₀ (norm_nonneg _) hSmall _) (by positivity)
+        (by positivity)
+      simpa using mul_le_mul hphase (pow_le_pow_left₀ (norm_nonneg _) hLarge _)
+        (by positivity) zero_le_one
+    _ = Real.exp H * (1 / (4 * 2 ^ j)) ^ m := by
+      rw [mul_pow, ← mul_assoc, ← Real.exp_nat_mul, ← Real.exp_nat_mul, ← Real.exp_add]
+      congr 2
+      push_cast
+      field_simp
+      ring
+
+/-- On the imaginary axis the box factor becomes the real sinc factor. -/
+theorem boxTransform_mul_I (r t : ℝ) :
+    boxTransform r ((t : ℂ) * Complex.I) = (Real.sinc (t * r) : ℂ) := by
+  have hz : (t : ℂ) * Complex.I * (r : ℂ) = ((t * r : ℝ) : ℂ) * Complex.I := by
+    push_cast
+    ring
+  unfold boxTransform
+  rw [hz]
+  by_cases ht : t * r = 0
+  · simp [ht]
+  · have hne : ((t * r : ℝ) : ℂ) * Complex.I ≠ 0 :=
+      mul_ne_zero (Complex.ofReal_ne_zero.mpr ht) Complex.I_ne_zero
+    rw [if_neg hne, Complex.sinh_mul_I, ← Complex.ofReal_sin, Real.sinc, if_neg ht,
+      Complex.ofReal_div, mul_div_mul_right _ _ Complex.I_ne_zero]
+
+/-- A dyadic counting envelope gives a uniform bound on every finite sum
+of full dyadic bands. Indexing by an abstract type permits multiplicities. -/
+theorem sum_high_bands_le {ι : Type*} (z : ι → ℂ) (band : ℕ → Finset ι)
+    {x H T A : ℝ} {m J : ℕ} (hx : 1 ≤ x) (hH : 0 < H) (hT : 0 < T)
+    (hm : 4 ≤ m) (hcut : 8 * (m : ℝ) ≤ H * T) (hA : 0 ≤ A)
+    (hCount : ∀ j, ((band j).card : ℝ) ≤ A * 4 ^ j)
+    (hStrip : ∀ j i, i ∈ band j → 0 ≤ (z i).re ∧ (z i).re ≤ 1)
+    (hHeight : ∀ j i, i ∈ band j → T * 2 ^ j ≤ |(z i).im|) :
+    ∑ j ∈ range J, ∑ i ∈ band j, ‖boxMellin x H m (z i)‖ ≤
+      2 * A * Real.exp H * (1 / 4) ^ m := by
+  let C := A * Real.exp H * (1 / 4) ^ m
+  have hC : 0 ≤ C := by dsimp [C]; positivity
+  have hhalf : (1 / 2 : ℝ) ^ m ≤ 1 / 16 := by
+    calc
+      (1 / 2 : ℝ) ^ m ≤ (1 / 2 : ℝ) ^ 4 :=
+        pow_le_pow_of_le_one (by norm_num) (by norm_num) hm
+      _ = 1 / 16 := by norm_num
+  have hBand (j : ℕ) :
+      ∑ i ∈ band j, ‖boxMellin x H m (z i)‖ ≤ C * (1 / 4) ^ j := by
+    have hBase : (1 / (4 * 2 ^ j) : ℝ) ^ m =
+        (1 / 4 : ℝ) ^ m * ((1 / 2 : ℝ) ^ m) ^ j := by
+      have hsplit : (1 / (4 * (2 : ℝ) ^ j)) = (1 / 4) * (1 / 2) ^ j := by
+        rw [div_pow, one_pow]
+        ring
+      rw [hsplit, mul_pow, ← pow_mul, mul_comm j m, pow_mul]
+    calc
+      _ ≤ ∑ _i ∈ band j, Real.exp H * (1 / (4 * 2 ^ j)) ^ m := by
+        apply Finset.sum_le_sum
+        intro i hi
+        exact boxMellin_high_band hx hH hT (by omega) hcut (hStrip j i hi) (hHeight j i hi)
+      _ ≤ (A * 4 ^ j) * (Real.exp H * (1 / (4 * 2 ^ j)) ^ m) := by
+        rw [Finset.sum_const, nsmul_eq_mul]
+        exact mul_le_mul_of_nonneg_right (hCount j) (by positivity)
+      _ ≤ (A * 4 ^ j) * (Real.exp H * ((1 / 4) ^ m * (1 / 16) ^ j)) := by
+        rw [hBase]
+        gcongr
+      _ = C * (1 / 4) ^ j := by
+        have hsmall : (4 : ℝ) ^ j * (1 / 16 : ℝ) ^ j = (1 / 4 : ℝ) ^ j := by
+          rw [← mul_pow]
+          norm_num
+        calc
+          _ = C * ((4 : ℝ) ^ j * (1 / 16 : ℝ) ^ j) := by dsimp [C]; ring
+          _ = _ := by rw [hsmall]
+  have hGeom : ∑ j ∈ range J, (1 / 4 : ℝ) ^ j ≤ 2 := by
+    induction J with
+    | zero => simp
+    | succ J ih =>
+        rw [Finset.sum_range_succ']
+        simp only [pow_succ', ← Finset.mul_sum, pow_zero]
+        linarith
+  calc
+    _ ≤ ∑ j ∈ range J, C * (1 / 4) ^ j := Finset.sum_le_sum (fun j _ => hBand j)
+    _ ≤ C * 2 := by rw [← Finset.mul_sum]; exact mul_le_mul_of_nonneg_left hGeom hC
+    _ = _ := by dsimp [C]; ring
+
+/-- A logarithmic smoothing order absorbs a quadratic power of u in the
+dyadic tail. The actual tail constant also contains the counting envelope. -/
+theorem cutoff_factor_le_inv_sq {u : ℝ} (hu : 0 < u) :
+    (1 / 4 : ℝ) ^ (2 * ⌈Real.log u⌉₊) ≤ u⁻¹ ^ 2 := by
+  have hbase : (1 / 4 : ℝ) ≤ Real.exp (-1) := by
+    rw [Real.exp_neg, one_div]
+    exact inv_anti₀ (Real.exp_pos _) (Real.exp_one_lt_three.le.trans (by norm_num))
+  have hCeil := Nat.le_ceil (Real.log u)
+  calc
+    _ ≤ Real.exp (-1) ^ (2 * ⌈Real.log u⌉₊) :=
+      pow_le_pow_left₀ (by norm_num) hbase _
+    _ = Real.exp (-(2 * (⌈Real.log u⌉₊ : ℝ))) := by
+      rw [← Real.exp_nat_mul]
+      push_cast
+      ring_nf
+    _ ≤ Real.exp (-(2 * Real.log u)) := by
+      apply Real.exp_le_exp.mpr
+      linarith
+    _ = u⁻¹ ^ 2 := by
+      rw [show -(2 * Real.log u) = (↑(2 : ℕ) : ℝ) * (-Real.log u) by simp,
+        Real.exp_nat_mul, Real.exp_neg, Real.exp_log hu]
+
+/-- Nontrivial positive-height zeros left after the analytic truncation. -/
+def retained (u : ℝ) (s : ℂ) : Prop :=
+  1 / 2 - 2 * Real.log (Real.log u) / Real.log u < s.re ∧ s.re < 79 / 100 ∧
+    0 < s.im ∧ u ^ (43 / 50 : ℝ) < s.im ∧ s.im < 20 * (2 * ⌈Real.log u⌉₊ : ℕ) * u
+
+/-- All distinct retained zeros form a finite set by compactness. -/
+theorem finite_retained (u : ℝ) :
+    {s | s ∈ riemannZetaZeros ∧ retained u s}.Finite := by
+  let lo : ℝ := 1 / 2 - 2 * Real.log (Real.log u) / Real.log u
+  let t : ℝ := 20 * (2 * ⌈Real.log u⌉₊ : ℕ) * u
+  let R : ℝ := |lo| + 1 + |t|
+  apply ((isCompact_closedBall (0 : ℂ) R).inter_riemannZetaZeros_finite).subset
+  intro s hs
+  obtain ⟨hzero, hlo, hhi, him, _, hHeight⟩ := hs
+  refine ⟨?_, hzero⟩
+  rw [Metric.mem_closedBall, dist_zero_right]
+  have hRe : |s.re| ≤ |lo| + 1 := by
+    apply abs_le.mpr
+    have h1 := neg_abs_le lo
+    have h2 := abs_nonneg lo
+    change lo < s.re at hlo
+    constructor <;> linarith
+  have hIm : |s.im| ≤ |t| := by
+    rw [abs_of_pos him]
+    exact hHeight.le.trans (le_abs_self _)
+  exact (Complex.norm_le_abs_re_add_abs_im s).trans (add_le_add hRe hIm)
+
+noncomputable def kernel (u γ : ℝ) : ℝ :=
+  Real.sinc (γ / (8 * u)) ^ 2 *
+    Real.sinc (γ / (4 * (2 * ⌈Real.log u⌉₊ : ℕ) * u)) ^ (2 * ⌈Real.log u⌉₊)
+
+/-- Sum over zeros with analytic multiplicities, and over positive heights only. -/
+noncomputable def zeroCorrection (u : ℝ) : ℝ :=
+  2 * ∑ s ∈ (finite_retained u).toFinset,
+    (analyticOrderNatAt riemannZeta s : ℝ) * u ^ (2 * s.re - 2) *
+      kernel u s.im * Real.cos (2 * s.im * Real.log u)
+
+/-- A weighted sum on a strict interval detects a prime when it is positive.
+The support or positivity assumptions needed to construct a particular test
+function can be established independently of this transfer. -/
+noncomputable def primeWeight (w : ℕ → ℝ) (a b : ℕ) : ℝ :=
+  ∑ p ∈ (Ioo a b).filter Nat.Prime, w p * Real.log p
+
+/-- The weighted Mangoldt sum splits into the prime contribution and the
+contribution supported on proper prime powers. -/
+theorem weighted_vonMangoldt_split (w : ℕ → ℝ) (a b : ℕ) :
+    (∑ p ∈ Ioo a b, w p * ArithmeticFunction.vonMangoldt p) =
+      primeWeight w a b +
+        ∑ p ∈ (Ioo a b).filter (fun p => IsPrimePow p ∧ ¬ p.Prime),
+          w p * ArithmeticFunction.vonMangoldt p := by
+  classical
+  rw [primeWeight, ← Finset.sum_filter_add_sum_filter_not (Ioo a b) Nat.Prime
+    (fun p => w p * ArithmeticFunction.vonMangoldt p)]
+  congr 1
+  · apply Finset.sum_congr rfl
+    intro p hp
+    rw [ArithmeticFunction.vonMangoldt_apply_prime (Finset.mem_filter.mp hp).2]
+  · symm
+    apply Finset.sum_subset
+    · intro p hp
+      obtain ⟨hp, _, hnp⟩ := Finset.mem_filter.mp hp
+      exact Finset.mem_filter.mpr ⟨hp, hnp⟩
+    · intro p hp hnmem
+      obtain ⟨hp, hnp⟩ := Finset.mem_filter.mp hp
+      have hnpp : ¬ IsPrimePow p := fun hpow =>
+        hnmem (Finset.mem_filter.mpr ⟨hp, hpow, hnp⟩)
+      rw [ArithmeticFunction.vonMangoldt_eq_zero_iff.mpr hnpp, mul_zero]
+
+/-- Transfer a bound on the number of proper prime powers and on each weight
+to the total correction for replacing von Mangoldt weights by prime weights. -/
+theorem proper_power_weight_le {w : ℕ → ℝ} {a b : ℕ} {A C : ℝ}
+    (hC : 0 ≤ C) (hw : ∀ p ∈ Ioo a b, w p ≤ C)
+    (hCount : (((Ioo a b).filter (fun p => IsPrimePow p ∧ ¬ p.Prime)).card : ℝ) ≤ A) :
+    (∑ p ∈ (Ioo a b).filter (fun p => IsPrimePow p ∧ ¬ p.Prime),
+      w p * ArithmeticFunction.vonMangoldt p) ≤ A * (C * Real.log b) := by
+  classical
+  let S := (Ioo a b).filter (fun p => IsPrimePow p ∧ ¬ p.Prime)
+  have hlog : 0 ≤ Real.log (b : ℝ) := Real.log_natCast_nonneg b
+  change (∑ p ∈ S, _) ≤ _
+  calc
+    _ ≤ ∑ _p ∈ S, C * Real.log (b : ℝ) := by
+      apply Finset.sum_le_sum
+      intro p hp
+      obtain ⟨hlo, hhi⟩ := Finset.mem_Ioo.mp (Finset.mem_filter.mp hp).1
+      have hp0 : (0 : ℝ) < p := by exact_mod_cast (show 0 < p by omega)
+      have hpb : (p : ℝ) ≤ b := by exact_mod_cast hhi.le
+      apply mul_le_mul (hw p (Finset.mem_filter.mp hp).1) _
+        ArithmeticFunction.vonMangoldt_nonneg hC
+      exact ArithmeticFunction.vonMangoldt_le_log.trans (Real.log_le_log hp0 hpb)
+    _ = (S.card : ℝ) * (C * Real.log b) := by simp
+    _ ≤ _ := mul_le_mul_of_nonneg_right hCount (mul_nonneg hC hlog)
+
+theorem prime_of_primeWeight_pos {w : ℕ → ℝ} {a b : ℕ}
+    (h : 0 < primeWeight w a b) : ∃ p ∈ Ioo a b, p.Prime := by
+  obtain ⟨p, hp⟩ := Finset.nonempty_of_ne_empty (s := (Ioo a b).filter Nat.Prime)
+    (by intro he; simp [primeWeight, he] at h)
+  exact ⟨p, (Finset.mem_filter.mp hp).1, (Finset.mem_filter.mp hp).2⟩
+
+/-- The analytic representation with a vanishing remainder and the one-sided
+zero bound imply the eventual form of Oppermann, without an RH assumption. -/
+theorem eventually_oppermann_of_window
+    (w : ℕ → Bool → ℕ → ℝ) (err : ℕ → Bool → ℝ)
+    (hLeft : ∀ᶠ n in atTop, primeWeight (w n false) (n * (n - 1)) (n ^ 2) =
+      1 - zeroCorrection (gridPoint n false) + err n false)
+    (hRight : ∀ᶠ n in atTop, primeWeight (w n true) (n ^ 2) (n * (n + 1)) =
+      1 - zeroCorrection (gridPoint n true) + err n true)
+    (hError : ∀ side, Tendsto (fun n => err n side) atTop (𝓝 0))
+    {δ : ℝ} (hδ : 0 < δ)
+    (hBound : ∀ᶠ n in atTop,
+      zeroCorrection (gridPoint n false) ≤ 1 - δ ∧
+        zeroCorrection (gridPoint n true) ≤ 1 - δ) :
+    ∀ᶠ n in atTop,
+      (∃ p ∈ Ioo (n * (n - 1)) (n ^ 2), p.Prime) ∧
+        (∃ p ∈ Ioo (n ^ 2) (n * (n + 1)), p.Prime) := by
+  have hl := (hError false).eventually (Ioi_mem_nhds (show -δ < 0 by linarith))
+  have hr := (hError true).eventually (Ioi_mem_nhds (show -δ < 0 by linarith))
+  filter_upwards [hLeft, hRight, hBound, hl, hr] with n heL heR hb hl hr
+  change -δ < err n false at hl
+  change -δ < err n true at hr
+  exact ⟨prime_of_primeWeight_pos (by rw [heL]; linarith [hb.1]),
+    prime_of_primeWeight_pos (by rw [heR]; linarith [hb.2])⟩
+
+#print axioms boxTransform_eq_integral
+#print axioms boxMellin_high_band
+#print axioms sum_high_bands_le
+#print axioms weighted_vonMangoldt_split
+#print axioms proper_power_weight_le
+#print axioms eventually_oppermann_of_window
+
+end A008621ZeroWindow
