@@ -373,6 +373,36 @@ noncomputable def zeroCorrection (u : ℝ) : ℝ :=
     (analyticOrderNatAt riemannZeta s : ℝ) * u ^ (2 * s.re - 2) *
       kernel u s.im * Real.cos (2 * s.im * Real.log u)
 
+/-- Under the Mathlib statement of RH, every retained zero has the same
+factor u⁻¹. The remaining sum still contains its phase and multiplicity. -/
+theorem zeroCorrection_eq_criticalLine_sum (rh : RiemannHypothesis) (u : ℝ) :
+    zeroCorrection u = (2 / u) * ∑ s ∈ (finite_retained u).toFinset,
+      (analyticOrderNatAt riemannZeta s : ℝ) *
+        kernel u s.im * Real.cos (2 * s.im * Real.log u) := by
+  unfold zeroCorrection
+  have hEq :
+      (∑ s ∈ (finite_retained u).toFinset,
+        (analyticOrderNatAt riemannZeta s : ℝ) * u ^ (2 * s.re - 2) *
+          kernel u s.im * Real.cos (2 * s.im * Real.log u)) =
+      u⁻¹ * ∑ s ∈ (finite_retained u).toFinset,
+        (analyticOrderNatAt riemannZeta s : ℝ) * kernel u s.im *
+          Real.cos (2 * s.im * Real.log u) := by
+    rw [Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro s hs
+    have hs' : s ∈ riemannZetaZeros ∧ retained u s := (finite_retained u).mem_toFinset.mp hs
+    have him : 0 < s.im := hs'.2.2.2.1
+    have hnontrivial : ¬∃ n : ℕ, s = -2 * (n + 1) := by
+      rintro ⟨n, rfl⟩
+      simp [Complex.mul_im, Complex.add_im] at him
+    have hne : s ≠ 1 := by
+      rintro rfl
+      simp at him
+    have hre := rh s (mem_riemannZetaZeros.mp hs'.1) hnontrivial hne
+    rw [hre, show (2 : ℝ) * (1 / 2) - 2 = -1 by norm_num, Real.rpow_neg_one]
+    ring
+  rw [hEq, div_eq_mul_inv, mul_assoc]
+
 /-- A weighted sum on a strict interval detects a prime when it is positive.
 The support or positivity assumptions needed to construct a particular test
 function can be established independently of this transfer. -/
@@ -516,6 +546,28 @@ theorem moebius_mul_vonMangoldt :
 noncomputable def truncateAt (B : ℕ) (f : ArithmeticFunction ℝ) : ArithmeticFunction ℝ :=
   ⟨fun n => if n ≤ B then f n else 0, by simp⟩
 
+/-- Vaughan's convolution identity with the same truncations used in the
+Poisson decomposition. -/
+theorem vaughan_decomposition (U V : ℕ) :
+    let M : ArithmeticFunction ℝ := μ
+    let Z : ArithmeticFunction ℝ := ζ
+    Λ = truncateAt V Λ + truncateAt U M * ArithmeticFunction.log -
+      truncateAt U M * truncateAt V Λ * Z +
+      ((M - truncateAt U M) * (Λ - truncateAt V Λ)) * Z := by
+  let M : ArithmeticFunction ℝ := μ
+  let Z : ArithmeticFunction ℝ := ζ
+  let MU := truncateAt U M
+  let LV := truncateAt V Λ
+  change Λ = LV + MU * ArithmeticFunction.log - MU * LV * Z +
+    ((M - MU) * (Λ - LV)) * Z
+  have hMZ : M * Z = 1 := coe_moebius_mul_coe_zeta
+  have hLZ : Λ * Z = ArithmeticFunction.log := vonMangoldt_mul_zeta
+  symm
+  calc
+    _ = LV + MU * ArithmeticFunction.log + (M * Z) * Λ - (M * Z) * LV -
+        MU * (Λ * Z) := by ring
+    _ = _ := by rw [hMZ, hLZ, one_mul, one_mul]; abel
+
 /-- Beyond U*V the cross term between the two finite truncations vanishes.
 This leaves the log-Möbius term and two short convolutions in the
 coefficient to which Poisson summation is applied. -/
@@ -548,6 +600,8 @@ theorem typeII_coefficient_decomposition {U V q : ℕ} (hq : U * V < q) :
 
 end TypeII
 
+#print axioms zeroCorrection_eq_criticalLine_sum
+#print axioms vaughan_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
 #print axioms boxTransform_close_to_imaginary
