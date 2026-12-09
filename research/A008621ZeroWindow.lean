@@ -43,6 +43,22 @@ theorem right_endpoints (n : ℕ) :
   simp only [gridPoint, if_true, Nat.cast_mul, Nat.cast_pow, Nat.cast_add, Nat.cast_one]
   constructor <;> ring
 
+/-- Compare the exact logarithmic half-width with the relative linear widths
+at the two endpoints. -/
+theorem log_halfWidth_bounds {a b : ℝ} (ha : 0 < a) (hab : a ≤ b) :
+    (b - a) / (2 * b) ≤ Real.log (b / a) / 2 ∧
+      Real.log (b / a) / 2 ≤ (b - a) / (2 * a) := by
+  have hb := ha.trans_le hab
+  have hlo := Real.one_sub_inv_le_log_of_pos (div_pos hb ha)
+  have hhi := Real.log_le_sub_one_of_pos (div_pos hb ha)
+  have hl : (b - a) / (2 * b) = (1 - (b / a)⁻¹) / 2 := by
+    rw [inv_div]
+    field_simp
+  have hr : (b - a) / (2 * a) = (b / a - 1) / 2 := by
+    field_simp
+  rw [hl, hr]
+  exact ⟨by linarith, by linarith⟩
+
 /-- The normalized Laplace transform of the uniform density on the box. -/
 noncomputable def boxTransform (r : ℝ) (s : ℂ) : ℂ :=
   let z := s * (r : ℂ)
@@ -63,6 +79,53 @@ theorem boxTransform_eq_integral {r : ℝ} (hr : 0 < r) (s : ℂ) :
     unfold boxTransform
     rw [if_neg hsr, integral_exp_mul_complex hs, Complex.sinh, Complex.ofReal_neg, mul_neg]
     field_simp
+
+private theorem boxTransform_eq_unit_integral (r : ℝ) (s : ℂ) :
+    boxTransform r s =
+      (∫ v : ℝ in (-1 : ℝ)..1, Complex.exp (s * (r : ℂ) * (v : ℂ))) / 2 := by
+  simpa [boxTransform] using boxTransform_eq_integral zero_lt_one (s * (r : ℂ))
+
+/-- A normalized box transform changes by at most twice the change of its
+complex argument, for a displacement of norm at most one from a purely
+imaginary argument. -/
+theorem boxTransform_close_to_imaginary {r t : ℝ} {s q : ℂ}
+    (hq : (q * (t : ℂ)).re = 0)
+    (hclose : ‖s * (r : ℂ) - q * (t : ℂ)‖ ≤ 1) :
+    ‖boxTransform r s - boxTransform t q‖ ≤ 2 * ‖s * (r : ℂ) - q * (t : ℂ)‖ := by
+  let d := s * (r : ℂ) - q * (t : ℂ)
+  let f := fun v : ℝ => Complex.exp (s * (r : ℂ) * (v : ℂ))
+  let g := fun v : ℝ => Complex.exp (q * (t : ℂ) * (v : ℂ))
+  have hf : IntervalIntegrable f MeasureTheory.volume (-1) 1 :=
+    (show Continuous f by dsimp [f]; fun_prop).intervalIntegrable _ _
+  have hg : IntervalIntegrable g MeasureTheory.volume (-1) 1 :=
+    (show Continuous g by dsimp [g]; fun_prop).intervalIntegrable _ _
+  have hbound : ‖∫ v : ℝ in (-1 : ℝ)..1, f v - g v‖ ≤ (2 * ‖d‖) * |1 - (-1 : ℝ)| := by
+    apply intervalIntegral.norm_integral_le_of_norm_le_const
+    intro v hv
+    have hle : (-1 : ℝ) ≤ 1 := by norm_num
+    rw [Set.uIoc_of_le hle] at hv
+    have hav : |v| ≤ 1 := abs_le.mpr ⟨hv.1.le, hv.2⟩
+    have hnorm : ‖d * (v : ℂ)‖ ≤ ‖d‖ := by
+      rw [norm_mul, Complex.norm_real, Real.norm_eq_abs]
+      exact mul_le_of_le_one_right (norm_nonneg _) hav
+    have he : ‖Complex.exp (q * (t : ℂ) * (v : ℂ))‖ = 1 := by
+      rw [Complex.norm_exp, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im,
+        hq, zero_mul, mul_zero, sub_zero, Real.exp_zero]
+    have hrew : f v - g v =
+        (Complex.exp (d * (v : ℂ)) - 1) * Complex.exp (q * (t : ℂ) * (v : ℂ)) := by
+      dsimp [f, g, d]
+      simp only [sub_mul, Complex.exp_sub, one_mul,
+        div_mul_cancel₀ _ (Complex.exp_ne_zero _)]
+    rw [hrew, norm_mul, he, mul_one]
+    exact (Complex.norm_exp_sub_one_le (hnorm.trans hclose)).trans
+      (mul_le_mul_of_nonneg_left hnorm (by norm_num))
+  rw [boxTransform_eq_unit_integral, boxTransform_eq_unit_integral]
+  change ‖(∫ v in (-1 : ℝ)..1, f v) / 2 - (∫ v in (-1 : ℝ)..1, g v) / 2‖ ≤ _
+  rw [← sub_div, ← intervalIntegral.integral_sub hf hg, norm_div]
+  have htwo : ‖(2 : ℂ)‖ = 2 := by norm_num
+  rw [htwo, div_le_iff₀ (by norm_num : (0 : ℝ) < 2)]
+  norm_num [d] at hbound ⊢
+  exact hbound
 
 /-- Mellin transform for two boxes of radius H/4 and m boxes of radius H/(2*m). -/
 noncomputable def boxMellin (x H : ℝ) (m : ℕ) (s : ℂ) : ℂ :=
@@ -254,6 +317,25 @@ theorem cutoff_factor_le_inv_sq {u : ℝ} (hu : 0 < u) :
       rw [show -(2 * Real.log u) = (↑(2 : ℕ) : ℝ) * (-Real.log u) by simp,
         Real.exp_nat_mul, Real.exp_neg, Real.exp_log hu]
 
+/-- The choice T = 20 m u lies above the required cutoff whenever H u ≥ 2/5.
+Combined with the logarithmic smoothing order, the bound is O(A/u²) for bounded H. -/
+theorem sum_high_bands_at_grid_scale {ι : Type*} (z : ι → ℂ) (band : ℕ → Finset ι)
+    {u x H A : ℝ} {J : ℕ} (hu : 0 < u) (hx : 1 ≤ x) (hH : 0 < H)
+    (hWidth : 2 / 5 ≤ H * u) (hm : 4 ≤ 2 * ⌈Real.log u⌉₊) (hA : 0 ≤ A)
+    (hCount : ∀ j, ((band j).card : ℝ) ≤ A * 4 ^ j)
+    (hStrip : ∀ j i, i ∈ band j → 0 ≤ (z i).re ∧ (z i).re ≤ 1)
+    (hHeight : ∀ j i, i ∈ band j →
+      (20 * (2 * ⌈Real.log u⌉₊ : ℕ) * u) * 2 ^ j ≤ |(z i).im|) :
+    ∑ j ∈ range J, ∑ i ∈ band j, ‖boxMellin x H (2 * ⌈Real.log u⌉₊) (z i)‖ ≤
+      2 * A * Real.exp H * u⁻¹ ^ 2 := by
+  let m := 2 * ⌈Real.log u⌉₊
+  have hmPos : (0 : ℝ) < m := by exact_mod_cast (show 0 < m by omega)
+  have hT : 0 < 20 * (m : ℝ) * u := by positivity
+  have hcut : 8 * (m : ℝ) ≤ H * (20 * (m : ℝ) * u) := by
+    nlinarith [mul_le_mul_of_nonneg_right hWidth hmPos.le]
+  exact (sum_high_bands_le z band hx hH hT hm hcut hA hCount hStrip hHeight).trans
+    (mul_le_mul_of_nonneg_left (cutoff_factor_le_inv_sq hu) (by positivity))
+
 /-- Nontrivial positive-height zeros left after the analytic truncation. -/
 def retained (u : ℝ) (s : ℂ) : Prop :=
   1 / 2 - 2 * Real.log (Real.log u) / Real.log u < s.re ∧ s.re < 79 / 100 ∧
@@ -377,8 +459,9 @@ theorem eventually_oppermann_of_window
     prime_of_primeWeight_pos (by rw [heR]; linarith [hb.2])⟩
 
 #print axioms boxTransform_eq_integral
+#print axioms boxTransform_close_to_imaginary
 #print axioms boxMellin_high_band
-#print axioms sum_high_bands_le
+#print axioms sum_high_bands_at_grid_scale
 #print axioms weighted_vonMangoldt_split
 #print axioms proper_power_weight_le
 #print axioms eventually_oppermann_of_window
