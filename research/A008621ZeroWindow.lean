@@ -1,5 +1,6 @@
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
+import Mathlib.Data.Int.CardIntervalMod
 import Mathlib.NumberTheory.ArithmeticFunction.VonMangoldt
 import Mathlib.NumberTheory.LSeries.ZetaZeros
 import Mathlib.Tactic
@@ -598,9 +599,163 @@ theorem typeII_coefficient_decomposition {U V q : ℕ} (hq : U * V < q) :
   simp only [sub_eq_add_neg, ArithmeticFunction.add_apply, ArithmeticFunction.neg_apply,
     pmul_apply, log_apply, intCoe_apply, hcross, neg_zero, add_zero, neg_mul]
 
+/-- The von Mangoldt function restricted to primes, used as the long prime
+factor in the Type II sum. -/
+noncomputable def primePart : ArithmeticFunction ℝ :=
+  ⟨fun n => if n.Prime then Λ n else 0, by simp⟩
+
+/-- The von Mangoldt function restricted to nonprimes, so its nonzero values
+are exactly the proper prime powers. -/
+noncomputable def properPowerPart : ArithmeticFunction ℝ :=
+  ⟨fun n => if n.Prime then 0 else Λ n, by simp⟩
+
+theorem primePart_add_properPowerPart : primePart + properPowerPart = Λ := by
+  ext n
+  rw [ArithmeticFunction.add_apply]
+  change (if n.Prime then Λ n else 0) + (if n.Prime then 0 else Λ n) = Λ n
+  by_cases hn : n.Prime <;> simp [hn]
+
+private theorem truncateAt_add (B : ℕ) (f g : ArithmeticFunction ℝ) :
+    truncateAt B (f + g) = truncateAt B f + truncateAt B g := by
+  ext n
+  rw [ArithmeticFunction.add_apply]
+  change (if n ≤ B then (f + g) n else 0) =
+    (if n ≤ B then f n else 0) + (if n ≤ B then g n else 0)
+  by_cases hn : n ≤ B <;> simp [ArithmeticFunction.add_apply, hn]
+
+/-- Exact Type II split before estimating the proper-prime-power error. -/
+theorem typeII_prime_power_split (U V : ℕ) :
+    let M : ArithmeticFunction ℝ := (μ : ArithmeticFunction ℝ) - truncateAt U μ
+    M * (Λ - truncateAt V Λ) =
+      M * (primePart - truncateAt V primePart) +
+        M * (properPowerPart - truncateAt V properPowerPart) := by
+  dsimp only
+  rw [← _root_.mul_add, ← primePart_add_properPowerPart, truncateAt_add]
+  abel
+
+/-- Multiples in a strict-left, weak-right interval. The boundary term is
+necessary even in an interval shorter than the modulus. -/
+theorem interval_multiples_card_le {a b d : ℕ} (hab : a ≤ b) (hd : 0 < d) :
+    (((Ioc a b).filter fun n => d ∣ n).card : ℝ) ≤
+      ((b : ℝ) - a) / d + 1 := by
+  have hmod : ((Ioc a b).filter fun n => d ∣ n) =
+      (Ioc a b).filter fun n => n ≡ 0 [MOD d] := by
+    ext n
+    simp [Nat.modEq_zero_iff_dvd]
+  rw [hmod]
+  have h := Nat.Ioc_filter_modEq_card a b hd 0
+  simp only [Nat.cast_zero, sub_zero] at h
+  have hcast : (((Ioc a b).filter fun n => n ≡ 0 [MOD d]).card : ℚ) =
+      (max (⌊(b : ℚ) / d⌋ - ⌊(a : ℚ) / d⌋) (0 : ℤ) : ℤ) := by
+    exact_mod_cast h
+  have hQ : (((Ioc a b).filter fun n => n ≡ 0 [MOD d]).card : ℚ) ≤
+      ((b : ℚ) - a) / d + 1 := by
+    rw [hcast, Int.cast_max, Int.cast_sub, Int.cast_zero, sub_div]
+    apply max_le
+    · linarith [Int.floor_le ((b : ℚ) / d), Int.lt_floor_add_one ((a : ℚ) / d)]
+    · have hdiv : (a : ℚ) / d ≤ (b : ℚ) / d :=
+        div_le_div_of_nonneg_right (by exact_mod_cast hab) (by positivity)
+      linarith
+  have hr := Rat.cast_le (K := ℝ) |>.mpr hQ
+  push_cast at hr
+  exact hr
+
+/-- A finite weighted form of the divisor count. This gives the reciprocal
+sum and the boundary term separately when the divisors are proper powers. -/
+theorem weighted_interval_incidence_le {a b : ℕ} (hab : a ≤ b)
+    (s : Finset ℕ) (hpos : ∀ d ∈ s, 0 < d) (w : ℕ → ℝ)
+    (hw : ∀ d ∈ s, 0 ≤ w d) :
+    (∑ d ∈ s, ∑ _n ∈ (Ioc a b).filter (fun n => d ∣ n), w d) ≤
+      ∑ d ∈ s, w d * (((b : ℝ) - a) / d + 1) := by
+  apply Finset.sum_le_sum
+  intro d hd
+  rw [Finset.sum_const, nsmul_eq_mul, mul_comm]
+  exact mul_le_mul_of_nonneg_left (interval_multiples_card_le hab (hpos d hd)) (hw d hd)
+
+/-- Repetition of the prime factor in the Type II triple forces a square
+divisor, to which the sparse divisor count is applied. -/
+theorem sq_dvd_typeII_of_repeated_factor {d p k : ℕ} (h : p ∣ d ∨ p ∣ k) :
+    p ^ 2 ∣ d * p * k := by
+  rcases h with ⟨d', rfl⟩ | ⟨k', rfl⟩
+  · exact ⟨d' * k, by ring⟩
+  · exact ⟨d * k', by ring⟩
+
+/-- For fixed cofactor (m), candidate square roots at or above (R)
+are separated by the minimum consecutive-square spacing. -/
+theorem square_cofactor_card_le {a b m R : ℕ} (hm : 0 < m) (hR : 0 < R)
+    (s : Finset ℕ) (hs : ∀ p ∈ s, R ≤ p ∧ a < p ^ 2 * m ∧ p ^ 2 * m ≤ b) :
+    s.card ≤ (b - a) / (2 * R * m) + 1 := by
+  classical
+  by_cases he : s.Nonempty
+  · let lo := s.min' he
+    have hlo := hs lo (Finset.min'_mem s he)
+    rw [← Finset.card_range ((b - a) / (2 * R * m) + 1)]
+    apply Finset.card_le_card_of_injOn (fun p : ℕ => p - lo)
+    · intro p hp
+      change p - lo ∈ Finset.range ((b - a) / (2 * R * m) + 1)
+      rw [Finset.mem_range]
+      have hpBounds := hs p hp
+      have hlp : lo ≤ p := Finset.min'_le s p hp
+      have hstep : (p - lo) * (2 * R * m) ≤ p ^ 2 * m - lo ^ 2 * m := by
+        obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hlp
+        have hmult := Nat.mul_le_mul_right (k * m) hlo.1
+        simp only [Nat.add_sub_cancel_left]
+        apply Nat.le_sub_of_add_le
+        nlinarith [Nat.zero_le (k ^ 2 * m)]
+      have hbound : (p - lo) * (2 * R * m) ≤ b - a :=
+        hstep.trans (tsub_le_tsub hpBounds.2.2 hlo.2.1.le)
+      exact Nat.lt_succ_of_le ((Nat.le_div_iff_mul_le (by positivity)).mpr hbound)
+    · intro p hp q hq h
+      have hp' : lo ≤ p := Finset.min'_le s p hp
+      have hq' : lo ≤ q := Finset.min'_le s q hq
+      change p - lo = q - lo at h
+      omega
+  · simp [Finset.not_nonempty_iff_eq_empty.mp he]
+
+/-- Once repeated prime factors are removed, the Möbius sign in the
+Type II coefficient depends only on the grouped divisor q. -/
+theorem moebius_sum_of_single_prime_factors (q : ℕ) (s : Finset ℕ)
+    (hs : ∀ p ∈ s, p.Prime ∧ p ∣ q ∧ ¬p ∣ q / p) :
+    (∑ p ∈ s, (μ (q / p) : ℝ) * Real.log p) =
+      -(μ q : ℝ) * ∑ p ∈ s, Real.log p := by
+  rw [Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro p hp
+  obtain ⟨hprime, hdvd, hsingle⟩ := hs p hp
+  have hq : p * (q / p) = q := Nat.mul_div_cancel' hdvd
+  have hm : μ q = -μ (q / p) := calc
+    μ q = μ (p * (q / p)) := congrArg (fun n => μ n) hq.symm
+    _ = μ p * μ (q / p) := isMultiplicative_moebius.map_mul_of_coprime
+      (hprime.coprime_iff_not_dvd.mpr hsingle)
+    _ = _ := by rw [moebius_apply_prime hprime, neg_one_mul]
+  have hm' : (μ (q / p) : ℝ) = -(μ q : ℝ) := by
+    rw [hm, Int.cast_neg, neg_neg]
+  rw [hm']
+
+/-- In the alternative squarefree-product split the sign can instead
+be collected on the whole product and the remaining cofactor. -/
+theorem moebius_typeII_sign_of_squarefree {d p k : ℕ} (hp : p.Prime)
+    (h : Squarefree (d * p * k)) :
+    μ d = -μ (d * p * k) * μ k := by
+  have hdp : Squarefree (d * p) := h.squarefree_of_dvd (dvd_mul_right (d * p) k)
+  have hk : Squarefree k := h.squarefree_of_dvd (dvd_mul_left k (d * p))
+  have hks : μ k * μ k = 1 := by
+    simpa [pow_two] using moebius_sq_eq_one_of_squarefree hk
+  rw [isMultiplicative_moebius.map_mul_of_coprime (Nat.coprime_of_squarefree_mul h),
+    isMultiplicative_moebius.map_mul_of_coprime (Nat.coprime_of_squarefree_mul hdp),
+    moebius_apply_prime hp]
+  calc
+    μ d = μ d * (μ k * μ k) := by rw [hks, mul_one]
+    _ = _ := by ring
+
 end TypeII
 
 #print axioms zeroCorrection_eq_criticalLine_sum
+#print axioms typeII_prime_power_split
+#print axioms weighted_interval_incidence_le
+#print axioms square_cofactor_card_le
+#print axioms moebius_sum_of_single_prime_factors
+#print axioms moebius_typeII_sign_of_squarefree
 #print axioms vaughan_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
