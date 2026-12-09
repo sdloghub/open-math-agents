@@ -874,6 +874,51 @@ theorem semiprime_high_typeII_coefficient {p q U V Q : ℕ}
     Nat.cast_mul, Real.log_mul (by exact_mod_cast hp.ne_zero) (by exact_mod_cast hq.ne_zero)]
   ring
 
+/-- Swapping complementary divisors puts the sign of the squarefree
+logarithmic convolution on the whole product. -/
+theorem squarefree_moebius_log_swap {t : ℕ} (ht : Squarefree t) (w : ℕ → ℝ) :
+    (∑ d ∈ t.divisors, (μ d : ℝ) * w d * Real.log (t / d : ℕ)) =
+    (μ t : ℝ) * ∑ k ∈ t.divisors, (μ k : ℝ) * w (t / k) * Real.log (k : ℝ) := by
+  rw [← Nat.sum_div_divisors t (fun k =>
+    (μ k : ℝ) * w (t / k) * Real.log (k : ℝ)), Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro d hd
+  obtain ⟨hdt, ht0⟩ := Nat.mem_divisors.mp hd
+  have heq : d * (t / d) = t := Nat.mul_div_cancel' hdt
+  have hk0 : 0 < t / d := Nat.div_pos (Nat.le_of_dvd (Nat.pos_of_ne_zero ht0) hdt)
+    (Nat.pos_of_mem_divisors hd)
+  have hdiv : t / (t / d) = d := by
+    simpa only [heq] using Nat.mul_div_cancel d hk0
+  have hsq : Squarefree (d * (t / d)) := by simpa only [heq] using ht
+  have hkt := hsq.squarefree_of_dvd (dvd_mul_left (t / d) d)
+  have hs : μ (t / d) * μ (t / d) = 1 := by
+    simpa [pow_two] using moebius_sq_eq_one_of_squarefree hkt
+  have hm : μ t * μ (t / d) = μ d := by
+    calc
+      _ = μ (d * (t / d)) * μ (t / d) := by rw [heq]
+      _ = μ d * (μ (t / d) * μ (t / d)) := by
+        rw [isMultiplicative_moebius.map_mul_of_coprime (Nat.coprime_of_squarefree_mul hsq),
+          mul_assoc]
+      _ = μ d := by rw [hs, mul_one]
+  rw [hdiv]
+  calc
+    _ = (↑(μ t * μ (t / d)) : ℝ) * w d * Real.log (t / d : ℕ) := by rw [hm]
+    _ = _ := by push_cast; ring
+
+/-- If the cutoff lies between a large prime and its cofactor, the truncated
+sum captures exactly the full logarithmic Möbius sum of the cofactor. -/
+theorem truncated_moebius_log_of_large_prime {s m B : ℕ} (hs : s.Prime)
+    (hsm : ¬ s ∣ m) (hm : 0 < m) (hmB : m ≤ B) (hBs : B < s) :
+    (∑ k ∈ (s * m).divisors, (μ k : ℝ) *
+      (if k ≤ B then Real.log (k : ℝ) else 0)) = -Λ m := by
+  rw [moebius_divisor_pairing hs hsm, ← sum_moebius_mul_log_eq]
+  apply Finset.sum_congr rfl
+  intro k hk
+  have hkm : k ≤ m := Nat.le_of_dvd hm (Nat.mem_divisors.mp hk).1
+  have hsk : s ≤ s * k := by
+    simpa using Nat.mul_le_mul_left s (Nat.pos_of_mem_divisors hk)
+  simp [hkm.trans hmB, not_le.mpr (hBs.trans_le hsk), ArithmeticFunction.log_apply]
+
 end TypeII
 
 #print axioms zeroCorrection_eq_criticalLine_sum
@@ -889,6 +934,8 @@ end TypeII
 #print axioms moebius_complementary_boundary_eq_neg_one
 #print axioms moebius_marked_semiprime_coefficient
 #print axioms semiprime_high_typeII_coefficient
+#print axioms squarefree_moebius_log_swap
+#print axioms truncated_moebius_log_of_large_prime
 #print axioms vaughan_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
