@@ -1,5 +1,6 @@
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
+import Mathlib.Data.Finset.NatDivisors
 import Mathlib.Data.Int.CardIntervalMod
 import Mathlib.NumberTheory.ArithmeticFunction.VonMangoldt
 import Mathlib.NumberTheory.LSeries.ZetaZeros
@@ -748,6 +749,113 @@ theorem moebius_typeII_sign_of_squarefree {d p k : ℕ} (hp : p.Prime)
     μ d = μ d * (μ k * μ k) := by rw [hks, mul_one]
     _ = _ := by ring
 
+/-- Pair the divisors that omit a prime with the divisors that contain it.
+The difference on the right is what remains for a nonconstant cutoff. -/
+theorem moebius_divisor_pairing {p m : ℕ} (hp : p.Prime) (hpm : ¬ p ∣ m)
+    (w : ℕ → ℝ) :
+    (∑ k ∈ (p * m).divisors, (μ k : ℝ) * w k) =
+      ∑ k ∈ m.divisors, (μ k : ℝ) * (w k - w (p * k)) := by
+  have hco := hp.coprime_iff_not_dvd.mpr hpm
+  rw [hco.divisors_mul, Finset.sum_map]
+  change (∑ x ∈ (p.divisors ×ˢ m.divisors).attach,
+    (μ (x.val.1 * x.val.2) : ℝ) * w (x.val.1 * x.val.2)) = _
+  rw [Finset.sum_attach (f := fun x : ℕ × ℕ =>
+    (μ (x.1 * x.2) : ℝ) * w (x.1 * x.2)), Finset.sum_product,
+    hp.divisors, Finset.sum_insert (by simpa using hp.ne_one.symm),
+    Finset.sum_singleton]
+  simp only [one_mul]
+  rw [← Finset.sum_add_distrib]
+  apply Finset.sum_congr rfl
+  intro k hk
+  have hkd := (Nat.mem_divisors.mp hk).1
+  rw [isMultiplicative_moebius.map_mul_of_coprime (hco.coprime_dvd_right hkd),
+    moebius_apply_prime hp, Int.cast_mul, Int.cast_neg, Int.cast_one]
+  ring
+
+/-- The two Type II constraints can be applied directly to the cofactor,
+without taking floors of the two cutoffs. -/
+theorem cofactor_window_iff {p m k U Q : ℕ} (hk : k ∣ m) (hk0 : 0 < k) :
+    (U < m / k ∧ Q < p * (m / k)) ↔ (U * k < m ∧ Q * k < p * m) := by
+  have hmk : m / k * k = m := Nat.div_mul_cancel hk
+  have hleft : U < m / k ↔ U * k < m := by
+    nth_rw 2 [← hmk]
+    exact (Nat.mul_lt_mul_right hk0).symm
+  have hright : Q < p * (m / k) ↔ Q * k < p * m := calc
+    _ ↔ Q * k < (p * (m / k)) * k := (Nat.mul_lt_mul_right hk0).symm
+    _ ↔ _ := by rw [mul_assoc, hmk]
+  exact and_congr hleft hright
+
+/-- A sharp cutoff in the paired divisor sum retains only the crossing
+divisors. For the two Type II cutoffs they lie on the boundary shell. -/
+theorem moebius_cofactor_boundary {s m U Q P : ℕ}
+    (hs : s.Prime) (hsm : ¬ s ∣ m) :
+    (∑ k ∈ (s * m).divisors, (μ k : ℝ) *
+      (if U * k < s * m ∧ Q * k < P * (s * m) then 1 else 0)) =
+    ∑ k ∈ m.divisors,
+      if (U * k < s * m ∧ Q * k < P * (s * m)) ∧
+          ¬ (U * (s * k) < s * m ∧ Q * (s * k) < P * (s * m))
+      then (μ k : ℝ) else 0 := by
+  rw [moebius_divisor_pairing hs hsm]
+  apply Finset.sum_congr rfl
+  intro k _
+  have hle : k ≤ s * k := by simpa using Nat.mul_le_mul_right k hs.one_lt.le
+  have himp : (U * (s * k) < s * m ∧ Q * (s * k) < P * (s * m)) →
+      (U * k < s * m ∧ Q * k < P * (s * m)) :=
+    fun h => ⟨(Nat.mul_le_mul_left U hle).trans_lt h.1,
+      (Nat.mul_le_mul_left Q hle).trans_lt h.2⟩
+  by_cases h1 : U * k < s * m ∧ Q * k < P * (s * m)
+  · by_cases h2 : U * (s * k) < s * m ∧ Q * (s * k) < P * (s * m) <;>
+      simp [h1, h2]
+  · simp [h1, mt himp h1]
+
+/-- On the complementary-divisor side the boundary is independent of the
+size of the product. The negative sign comes from the factor `s`. -/
+theorem moebius_complementary_boundary {s b U Q P : ℕ}
+    (hs : s.Prime) (hsb : ¬ s ∣ b) :
+    (∑ d ∈ (s * b).divisors, (μ d : ℝ) *
+      (if U < d ∧ Q < P * d then 1 else 0)) =
+    -(∑ d ∈ b.divisors,
+      if (U < s * d ∧ Q < P * (s * d)) ∧ ¬ (U < d ∧ Q < P * d)
+      then (μ d : ℝ) else 0) := by
+  rw [moebius_divisor_pairing hs hsb, ← Finset.sum_neg_distrib]
+  apply Finset.sum_congr rfl
+  intro d _
+  have hle : d ≤ s * d := by simpa using Nat.mul_le_mul_right d hs.one_lt.le
+  have himp : (U < d ∧ Q < P * d) → (U < s * d ∧ Q < P * (s * d)) :=
+    fun h => ⟨h.1.trans_le hle, h.2.trans_le (Nat.mul_le_mul_left P hle)⟩
+  by_cases h1 : U < d ∧ Q < P * d
+  · simp [h1, himp h1]
+  · by_cases h2 : U < s * d ∧ Q < P * (s * d) <;> simp [h1, h2]
+
+/-- If one is the only divisor on the complementary boundary, the
+contribution of the marked prime is exactly minus its logarithmic weight. -/
+theorem moebius_complementary_boundary_eq_neg_one {s b U Q P : ℕ}
+    (hs : s.Prime) (hsb : ¬ s ∣ b) (hb : b ≠ 0)
+    (h1 : ¬ (U < 1 ∧ Q < P)) (hs' : U < s ∧ Q < P * s)
+    (hrest : ∀ d ∈ b.divisors, d ≠ 1 → U < d ∧ Q < P * d) :
+    (∑ d ∈ (s * b).divisors, (μ d : ℝ) *
+      (if U < d ∧ Q < P * d then 1 else 0)) = -1 := by
+  rw [moebius_complementary_boundary hs hsb]
+  congr 1
+  rw [Finset.sum_eq_single 1]
+  · simp only [mul_one]
+    rw [if_pos ⟨hs', h1⟩, moebius_apply_one, Int.cast_one]
+  · intro d hd hne
+    simp [hrest d hd hne]
+  · simp [Nat.mem_divisors, hb]
+
+/-- For a product of two large primes, the complementary divisor `1` is
+the sole crossing divisor for either choice of marked prime. -/
+theorem moebius_marked_semiprime_coefficient {p q U Q : ℕ}
+    (hq : q.Prime) (hU : 1 ≤ U) (hUq : U < q) (hQ : Q < p * q) :
+    (∑ d ∈ q.divisors, (μ d : ℝ) *
+      (if U < d ∧ Q < p * d then 1 else 0)) = -1 := by
+  have hq1 : ¬ q ∣ 1 := fun h => hq.ne_one (Nat.dvd_one.mp h)
+  have h := moebius_complementary_boundary_eq_neg_one (s := q) (b := 1)
+    (P := p) hq hq1 one_ne_zero (fun h => (not_lt_of_ge hU) h.1) ⟨hUq, hQ⟩
+    (fun d hd hne => (hne (Nat.dvd_one.mp (Nat.mem_divisors.mp hd).1)).elim)
+  simpa only [mul_one] using h
+
 end TypeII
 
 #print axioms zeroCorrection_eq_criticalLine_sum
@@ -756,6 +864,12 @@ end TypeII
 #print axioms square_cofactor_card_le
 #print axioms moebius_sum_of_single_prime_factors
 #print axioms moebius_typeII_sign_of_squarefree
+#print axioms moebius_divisor_pairing
+#print axioms cofactor_window_iff
+#print axioms moebius_cofactor_boundary
+#print axioms moebius_complementary_boundary
+#print axioms moebius_complementary_boundary_eq_neg_one
+#print axioms moebius_marked_semiprime_coefficient
 #print axioms vaughan_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
