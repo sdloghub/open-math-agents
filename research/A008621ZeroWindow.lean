@@ -369,6 +369,51 @@ noncomputable def kernel (u γ : ℝ) : ℝ :=
   Real.sinc (γ / (8 * u)) ^ 2 *
     Real.sinc (γ / (4 * (2 * ⌈Real.log u⌉₊ : ℕ) * u)) ^ (2 * ⌈Real.log u⌉₊)
 
+/-- The inverse cosine transform of the triangular frequency cutoff is
+nonnegative. This lets a nonpositive arithmetic coefficient be bounded
+using just the original spatial kernel after subtraction of low frequencies. -/
+theorem triangular_cutoff_cosine_nonneg {a : ℝ} (ha : 0 < a) (r : ℝ) :
+    0 ≤ ∫ v in -a..a, (1 - |v| / a) * Real.cos (r * v) := by
+  let f : ℝ → ℝ := fun v => (1 - |v| / a) * Real.cos (r * v)
+  have hf : Continuous f := by dsimp [f]; fun_prop
+  have heven : ∫ v in -a..0, f v = ∫ v in 0..a, f v := by
+    simpa [f, mul_neg, Real.cos_neg] using
+      (intervalIntegral.integral_comp_neg (a := 0) (b := a) (f := f)).symm
+  change 0 ≤ ∫ v in -a..a, f v
+  rw [← intervalIntegral.integral_add_adjacent_intervals (hf.intervalIntegrable (-a) 0)
+    (hf.intervalIntegrable 0 a), heven]
+  suffices h : 0 ≤ ∫ v in (0 : ℝ)..a, (1 - v / a) * Real.cos (r * v) by
+    have heq : (∫ v in (0 : ℝ)..a, f v) =
+        ∫ v in (0 : ℝ)..a, (1 - v / a) * Real.cos (r * v) := by
+      apply intervalIntegral.integral_congr
+      intro v hv
+      rw [Set.uIcc_of_le ha.le] at hv
+      simp [f, abs_of_nonneg hv.1]
+    rw [heq]
+    exact add_nonneg h h
+  by_cases hr : r = 0
+  · apply intervalIntegral.integral_nonneg ha.le
+    intro v hv
+    simp [hr, (div_le_one ha).mpr hv.2]
+  · have hEq : (∫ v in (0 : ℝ)..a, (1 - v / a) * Real.cos (r * v)) =
+        (1 - Real.cos (r * a)) / (a * r ^ 2) := by
+      let F : ℝ → ℝ := fun v =>
+        (1 - v / a) * Real.sin (r * v) / r - Real.cos (r * v) / (a * r ^ 2)
+      have hder (v : ℝ) : HasDerivAt F ((1 - v / a) * Real.cos (r * v)) v := by
+        have hlin := (hasDerivAt_const v (1 : ℝ)).sub ((hasDerivAt_id v).div_const a)
+        have harg := (hasDerivAt_id v).const_mul r
+        have hs := (Real.hasDerivAt_sin (r * v)).comp v harg
+        have hc := (Real.hasDerivAt_cos (r * v)).comp v harg
+        convert ((hlin.mul hs).div_const r).sub (hc.div_const (a * r ^ 2)) using 1 <;>
+          first | rfl | (simp; field_simp [ha.ne', hr]; ring)
+      rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (fun v _ => hder v)
+        (Continuous.intervalIntegrable (by fun_prop) 0 a)]
+      simp only [F, div_self ha.ne', sub_self, zero_mul, mul_zero, Real.cos_zero, zero_div,
+        Real.sin_zero, zero_sub]
+      ring
+    rw [hEq]
+    exact div_nonneg (sub_nonneg.mpr (Real.cos_le_one _)) (by positivity)
+
 /-- Sum over zeros with analytic multiplicities, and over positive heights only. -/
 noncomputable def zeroCorrection (u : ℝ) : ℝ :=
   2 * ∑ s ∈ (finite_retained u).toFinset,
@@ -956,9 +1001,30 @@ theorem midpoint_log_coefficient_large_prime {s m B : ℕ} (hs : s.Prime)
       exact (not_le_of_gt hlo) (heq ▸ hle)
   simp only [hcut, mul_ite, mul_zero]
 
+/-- A prime above the cutoff also isolates its cofactor when the product
+is not squarefree. The cofactor can therefore be a higher prime power. -/
+theorem log_coefficient_of_large_prime {s m B : ℕ} (hs : s.Prime)
+    (hm : 0 < m) (hmB : m ≤ B) (hBs : B < s) :
+    (∑ d ∈ (s * m).divisors, (μ d : ℝ) *
+      (if B < d then Real.log (s * m / d : ℕ) else 0)) = -Λ m := by
+  have hsm : ¬ s ∣ m := fun h => (not_le_of_gt hBs) ((Nat.le_of_dvd hm h).trans hmB)
+  rw [moebius_divisor_pairing hs hsm]
+  have hlog : (∑ d ∈ m.divisors, (μ d : ℝ) * Real.log (m / d : ℕ)) = Λ m := by
+    simp only [← moebius_mul_log_eq_vonMangoldt, ArithmeticFunction.mul_apply,
+      ArithmeticFunction.log_apply, ArithmeticFunction.intCoe_apply]
+    exact (Nat.sum_divisorsAntidiagonal fun i j => (μ i : ℝ) * Real.log (j : ℝ)).symm
+  rw [← hlog, ← Finset.sum_neg_distrib]
+  apply Finset.sum_congr rfl
+  intro d hd
+  have hdm := (Nat.le_of_dvd hm (Nat.mem_divisors.mp hd).1).trans hmB
+  have hsd : s ≤ s * d := by
+    simpa using Nat.mul_le_mul_left s (Nat.pos_of_mem_divisors hd)
+  simp [not_lt_of_ge hdm, hBs.trans_le hsd, Nat.mul_div_mul_left m d hs.pos, mul_neg]
+
 end TypeII
 
 #print axioms zeroCorrection_eq_criticalLine_sum
+#print axioms triangular_cutoff_cosine_nonneg
 #print axioms typeII_prime_power_split
 #print axioms weighted_interval_incidence_le
 #print axioms square_cofactor_card_le
@@ -974,6 +1040,7 @@ end TypeII
 #print axioms squarefree_moebius_log_swap
 #print axioms truncated_moebius_log_of_large_prime
 #print axioms midpoint_log_coefficient_large_prime
+#print axioms log_coefficient_of_large_prime
 #print axioms vaughan_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
