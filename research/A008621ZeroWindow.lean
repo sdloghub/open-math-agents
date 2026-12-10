@@ -2,6 +2,7 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Data.Finset.NatDivisors
 import Mathlib.Data.Int.CardIntervalMod
+import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.NumberTheory.ArithmeticFunction.VonMangoldt
 import Mathlib.NumberTheory.LSeries.ZetaZeros
 import Mathlib.Tactic
@@ -1160,6 +1161,30 @@ theorem upper_moebius_of_large_prime {s m B : ℕ} (hs : s.Prime)
 
 end TypeII
 
+/-- Truncating inclusion-exclusion at order `k` leaves an error bounded
+by the number of subsets of size `k + 1`. -/
+theorem truncated_inclusion_exclusion_error (r k : ℕ) :
+    |(∑ j ∈ Finset.range (k + 1), ((-1 : ℤ) ^ j * r.choose j)) -
+      (if r = 0 then 1 else 0)| ≤ (r.choose (k + 1) : ℤ) := by
+  cases r with
+  | zero =>
+    simp [Finset.sum_range_succ', Nat.choose_zero_succ]
+  | succ r =>
+    rw [Int.alternating_sum_range_choose_eq_choose]
+    simpa using (show (r.choose k : ℤ) ≤ ((r + 1).choose (k + 1) : ℤ) by
+      exact_mod_cast (show r.choose k ≤ (r + 1).choose (k + 1) by
+        rw [Nat.choose_succ_succ]
+        omega))
+
+/-- For a finite set of prime divisors, the first omitted sieve layer
+provides the pointwise error count. -/
+theorem truncated_prime_factor_sieve_error (t k z : ℕ) :
+    let s := t.primeFactors.filter (· ≤ z)
+    |(∑ j ∈ Finset.range (k + 1), ((-1 : ℤ) ^ j * s.card.choose j)) -
+      (if s = ∅ then 1 else 0)| ≤ ((s.powersetCard (k + 1)).card : ℤ) := by
+  simpa only [Finset.card_powersetCard, Finset.card_eq_zero] using
+    truncated_inclusion_exclusion_error (t.primeFactors.filter (· ≤ z)).card k
+
 #print axioms zeroCorrection_eq_criticalLine_sum
 #print axioms triangular_cutoff_cosine_nonneg
 #print axioms typeII_prime_power_split
@@ -1181,6 +1206,8 @@ end TypeII
 #print axioms odd_squarefree_centered_log_split
 #print axioms even_squarefree_half_moebius_eq_zero
 #print axioms upper_moebius_of_large_prime
+#print axioms truncated_inclusion_exclusion_error
+#print axioms truncated_prime_factor_sieve_error
 #print axioms vaughan_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
