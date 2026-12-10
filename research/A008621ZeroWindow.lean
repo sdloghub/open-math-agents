@@ -645,6 +645,23 @@ theorem vaughan_decomposition (U V : ℕ) :
         MU * (Λ * Z) := by ring
     _ = _ := by rw [hMZ, hLZ, one_mul, one_mul]; abel
 
+/-- Splitting both Möbius factors in `μ * ζ * μ = μ` gives a short
+convolution and one term with two factors above the cutoff. -/
+theorem moebius_truncated_decomposition (U : ℕ) :
+    let M : ArithmeticFunction ℝ := μ
+    let Z : ArithmeticFunction ℝ := ζ
+    let L := truncateAt U M
+    M = 2 * L - L * L * Z + (M - L) * (M - L) * Z := by
+  let M : ArithmeticFunction ℝ := μ
+  let Z : ArithmeticFunction ℝ := ζ
+  let L := truncateAt U M
+  change M = 2 * L - L * L * Z + (M - L) * (M - L) * Z
+  have hMZ : M * Z = 1 := coe_moebius_mul_coe_zeta
+  symm
+  calc
+    _ = 2 * L + (M * Z) * M - 2 * ((M * Z) * L) := by ring
+    _ = M := by rw [hMZ, one_mul, one_mul]; abel
+
 /-- Beyond U*V the cross term between the two finite truncations vanishes.
 This leaves the log-Möbius term and two short convolutions in the
 coefficient to which Poisson summation is applied. -/
@@ -846,6 +863,53 @@ theorem moebius_divisor_pairing {p m : ℕ} (hp : p.Prime) (hpm : ¬ p ∣ m)
   rw [isMultiplicative_moebius.map_mul_of_coprime (hco.coprime_dvd_right hkd),
     moebius_apply_prime hp, Int.cast_mul, Int.cast_neg, Int.cast_one]
   ring
+
+/-- On a fixed coprime divisor slice, the upper Möbius sum depends only on
+cofactor divisors that cross the cutoff when multiplied by the full slice divisor. -/
+theorem upper_moebius_divisor_slice {a m : ℕ} (ha : a ≠ 1) (ham : a.Coprime m) (K : ℕ) :
+    (∑ k ∈ (a * m).divisors, (μ k : ℝ) * (if K < k then 1 else 0)) =
+      -∑ b ∈ a.divisors, ∑ d ∈ m.divisors,
+        (μ b : ℝ) * (μ d : ℝ) * (if K < a * d ∧ b * d ≤ K then 1 else 0) := by
+  let w (b d : ℕ) : ℝ := if K < b * d then 1 else 0
+  have haSum : (∑ b ∈ a.divisors, (μ b : ℝ)) = 0 := by
+    rw [← Int.cast_sum, ← coe_mul_zeta_apply, moebius_mul_coe_zeta]
+    simp [ha]
+  have hbaseline :
+      (∑ b ∈ a.divisors, ∑ d ∈ m.divisors, (μ b : ℝ) * ((μ d : ℝ) * w a d)) = 0 := by
+    simp_rw [← Finset.mul_sum]
+    rw [← Finset.sum_mul, haSum, zero_mul]
+  calc
+    _ = ∑ b ∈ a.divisors, ∑ d ∈ m.divisors, (μ b : ℝ) * ((μ d : ℝ) * w b d) := by
+      rw [ham.divisors_mul, Finset.sum_map]
+      change (∑ x ∈ (a.divisors ×ˢ m.divisors).attach,
+        (μ (x.val.1 * x.val.2) : ℝ) * w x.val.1 x.val.2) = _
+      rw [Finset.sum_attach (f := fun x : ℕ × ℕ => (μ (x.1 * x.2) : ℝ) * w x.1 x.2),
+        Finset.sum_product]
+      apply Finset.sum_congr rfl
+      intro b hb
+      apply Finset.sum_congr rfl
+      intro d hd
+      rw [isMultiplicative_moebius.map_mul_of_coprime
+        ((ham.coprime_dvd_left (Nat.mem_divisors.mp hb).1).coprime_dvd_right
+          (Nat.mem_divisors.mp hd).1), Int.cast_mul, mul_assoc]
+    _ = ∑ b ∈ a.divisors, ∑ d ∈ m.divisors,
+      ((μ b : ℝ) * ((μ d : ℝ) * w b d) - (μ b : ℝ) * ((μ d : ℝ) * w a d)) := by
+      simp_rw [Finset.sum_sub_distrib]
+      rw [hbaseline, sub_zero]
+    _ = _ := by
+      simp only [← Finset.sum_neg_distrib]
+      apply Finset.sum_congr rfl
+      intro b hb
+      apply Finset.sum_congr rfl
+      intro d _
+      have hba := Nat.le_of_dvd (Nat.pos_of_ne_zero (Nat.mem_divisors.mp hb).2)
+        (Nat.mem_divisors.mp hb).1
+      by_cases hb' : K < b * d
+      · have ha' := hb'.trans_le (Nat.mul_le_mul_right d hba)
+        simp [w, hb', ha', not_le_of_gt hb']
+      · by_cases ha' : K < a * d
+        · simp [w, hb', ha', le_of_not_gt hb']
+        · simp [w, hb', ha']
 
 /-- The two Type II constraints can be applied directly to the cofactor,
 without taking floors of the two cutoffs. -/
@@ -1250,6 +1314,27 @@ theorem upper_moebius_near_midpoint_prime {p m r : ℕ}
     simp [h1, hdm, not_lt_of_gt hbelow, habove]
   rw [hsum, Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_neg_distrib, hmzero]
   simp [Nat.mem_divisors, hm.ne']
+
+/-- With a second marked prime `q`, the upper Möbius coefficient is
+twice the indicator of an odd number of prime factors in `s`. -/
+theorem upper_moebius_near_midpoint_two_primes {p q s r : ℕ}
+    (hp : p.Prime) (hq : q.Prime) (hsq : Squarefree (p * (q * s)))
+    (hlarge : p < q * s) (hrough : ∀ d ∈ (q * s).divisors, d ≠ 1 → r ≤ d)
+    (hsize : q * s < p * (r * r)) :
+    (∑ d ∈ (p * (q * s)).divisors,
+        (μ d : ℝ) * (if p * (q * s) < d * d then 1 else 0)) =
+      (if μ s = -1 then 2 else 0) := by
+  have hqs := hsq.squarefree_of_dvd (dvd_mul_left (q * s) p)
+  have hs := hqs.squarefree_of_dvd (dvd_mul_left s q)
+  have hpqs : ¬ p ∣ q * s := hp.coprime_iff_not_dvd.mp (Nat.coprime_of_squarefree_mul hsq)
+  rw [upper_moebius_near_midpoint_prime hp hpqs hlarge hrough hsize,
+    isMultiplicative_moebius.map_mul_of_coprime (Nat.coprime_of_squarefree_mul hqs),
+    moebius_apply_prime hq]
+  have hparity : μ s = -1 ∨ μ s = 1 := by
+    have hprod : (μ s + 1) * (μ s - 1) = 0 := by
+      nlinarith [moebius_sq_eq_one_of_squarefree hs]
+    rcases mul_eq_zero.mp hprod with h | h <;> omega
+  rcases hparity with h | h <;> norm_num [h]
 
 /-- The midpoint sum on composites represents the prime indicator after
 adding back the lower-divisor sum. This is the exact identity before any
@@ -1801,6 +1886,8 @@ theorem oppermann_central_row_step {n x m : ℝ} (hn : 25 ≤ n)
 #print axioms even_squarefree_half_moebius_eq_zero
 #print axioms upper_moebius_of_large_prime
 #print axioms upper_moebius_near_midpoint_prime
+#print axioms upper_moebius_near_midpoint_two_primes
+#print axioms upper_moebius_divisor_slice
 #print axioms prime_indicator_eq_midpoint_moebius
 #print axioms moebius_complement_value
 #print axioms upper_moebius_eq_short_cofactor
@@ -1826,6 +1913,7 @@ theorem oppermann_central_row_step {n x m : ℝ} (hn : 25 ≤ n)
 #print axioms exists_character_test_of_selected_entries
 #print axioms oppermann_central_row_step
 #print axioms vaughan_decomposition
+#print axioms moebius_truncated_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
 #print axioms boxTransform_close_to_imaginary
