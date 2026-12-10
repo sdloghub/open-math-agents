@@ -1188,6 +1188,69 @@ theorem upper_moebius_of_large_prime {s m B : ℕ} (hs : s.Prime)
     simpa using Nat.mul_le_mul_left s (Nat.pos_of_mem_divisors hd)
   simp [not_lt_of_ge hdm, hBs.trans_le hsd]
 
+/-- A rough cofactor and a marked prime just below the midpoint give
+the exact upper Möbius coefficient `1 + μ m`. -/
+theorem upper_moebius_near_midpoint_prime {p m r : ℕ}
+    (hp : p.Prime) (hpm : ¬ p ∣ m) (hmp : p < m)
+    (hr : ∀ d ∈ m.divisors, d ≠ 1 → r ≤ d) (hsize : m < p * (r * r)) :
+    (∑ d ∈ (p * m).divisors, (μ d : ℝ) * (if p * m < d * d then 1 else 0)) =
+      1 + (μ m : ℝ) := by
+  have hm : 0 < m := hp.pos.trans hmp
+  have hm1 : m ≠ 1 := (hp.one_lt.trans hmp).ne'
+  have hmzero : (∑ d ∈ m.divisors, (μ d : ℝ)) = 0 := by
+    rw [← Int.cast_sum, ← coe_mul_zeta_apply, moebius_mul_coe_zeta]
+    simp [hm1]
+  rw [moebius_divisor_pairing hp hpm]
+  have hsum :
+      (∑ d ∈ m.divisors, (μ d : ℝ) *
+        ((if p * m < d * d then 1 else 0) - (if p * m < (p * d) * (p * d) then 1 else 0))) =
+      ∑ d ∈ m.divisors, (-(μ d : ℝ) + (if d = 1 then (μ d : ℝ) else 0) +
+        (if d = m then (μ d : ℝ) else 0)) := by
+    apply Finset.sum_congr rfl
+    intro d hd
+    by_cases h1 : d = 1
+    · subst d
+      have hpp : p * p < p * m := Nat.mul_lt_mul_of_pos_left hmp hp.pos
+      have hprod : 1 ≤ p * m := Nat.succ_le_of_lt (Nat.mul_pos hp.pos hm)
+      simp [not_lt_of_ge hprod, not_lt_of_gt hpp, hm1.symm]
+    by_cases hdm : d = m
+    · subst d
+      have hmul : p * m < m * m := Nat.mul_lt_mul_of_pos_right hmp hm
+      have hprod : p * m < (p * m) * (p * m) := by
+        have h1pm : 1 < p * m := hp.one_lt.trans_le
+          (by simpa using Nat.mul_le_mul_left p (Nat.succ_le_of_lt hm))
+        simpa using Nat.mul_lt_mul_of_pos_left h1pm (Nat.mul_pos hp.pos hm)
+      simp [hm1, hmul, hprod]
+    let k := m / d
+    have hd0 := Nat.pos_of_mem_divisors hd
+    have hdk : d * k = m := Nat.mul_div_cancel' (Nat.mem_divisors.mp hd).1
+    have hk0 : 0 < k := by
+      apply Nat.pos_of_ne_zero
+      intro hk
+      exact hm.ne' (by simpa [hk] using hdk.symm)
+    have hk1 : k ≠ 1 := by
+      intro h
+      exact hdm (by simpa [h] using hdk)
+    have hkm : k ∈ m.divisors := Nat.mem_divisors.mpr
+      ⟨⟨d, by rw [mul_comm, hdk]⟩, hm.ne'⟩
+    have hbelow : d * d < p * m := by
+      have hk := hr k hkm hk1
+      have hkbound : d * k < (p * k) * k := by
+        rw [hdk, mul_assoc]
+        exact hsize.trans_le (Nat.mul_le_mul_left _ (Nat.mul_le_mul hk hk))
+      have hdlt := (Nat.mul_lt_mul_right hk0).mp hkbound
+      calc
+        d * d < d * (p * k) := Nat.mul_lt_mul_of_pos_left hdlt hd0
+        _ = p * m := by rw [Nat.mul_left_comm, hdk]
+    have habove : p * m < (p * d) * (p * d) := by
+      have hd' := hr d hd h1
+      have h := hsize.trans_le (Nat.mul_le_mul_left p (Nat.mul_le_mul hd' hd'))
+      simpa [Nat.mul_assoc, Nat.mul_left_comm, Nat.mul_comm] using
+        Nat.mul_lt_mul_of_pos_left h hp.pos
+    simp [h1, hdm, not_lt_of_gt hbelow, habove]
+  rw [hsum, Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_neg_distrib, hmzero]
+  simp [Nat.mem_divisors, hm.ne']
+
 /-- The midpoint sum on composites represents the prime indicator after
 adding back the lower-divisor sum. This is the exact identity before any
 Poisson or short-interval estimate. -/
@@ -1737,6 +1800,7 @@ theorem oppermann_central_row_step {n x m : ℝ} (hn : 25 ≤ n)
 #print axioms odd_squarefree_centered_log_split
 #print axioms even_squarefree_half_moebius_eq_zero
 #print axioms upper_moebius_of_large_prime
+#print axioms upper_moebius_near_midpoint_prime
 #print axioms prime_indicator_eq_midpoint_moebius
 #print axioms moebius_complement_value
 #print axioms upper_moebius_eq_short_cofactor
