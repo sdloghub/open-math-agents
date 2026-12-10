@@ -1021,6 +1021,76 @@ theorem log_coefficient_of_large_prime {s m B : ℕ} (hs : s.Prime)
     simpa using Nat.mul_le_mul_left s (Nat.pos_of_mem_divisors hd)
   simp [not_lt_of_ge hdm, hBs.trans_le hsd, Nat.mul_div_mul_left m d hs.pos, mul_neg]
 
+/-- With an odd number of prime factors, the centered logarithmic weight
+has equal contributions from the two sides of the divisor midpoint. -/
+theorem odd_squarefree_centered_log_split {t : ℕ} (ht : Squarefree t)
+    (hodd : μ t = -1) :
+    2 * (∑ d ∈ t.divisors, if t / d < d then (μ d : ℝ) *
+      (Real.log (t / d : ℕ) - Real.log (t : ℝ) / 2) else 0) = Λ t := by
+  let f (d : ℕ) : ℝ := (μ d : ℝ) * (Real.log (t / d : ℕ) - Real.log (t : ℝ) / 2)
+  let g (d : ℕ) : ℝ := if t / d < d then f d else 0
+  have hsum : (∑ d ∈ t.divisors, f d) = Λ t := by
+    have ht1 : t ≠ 1 := by
+      intro h
+      simp [h] at hodd
+    have hzero : (∑ d ∈ t.divisors, (μ d : ℝ)) = 0 := by
+      rw [← Int.cast_sum, ← coe_mul_zeta_apply, moebius_mul_coe_zeta]
+      simp [ht1]
+    have hlog : (∑ d ∈ t.divisors, (μ d : ℝ) * Real.log (t / d : ℕ)) = Λ t := by
+      simp only [← moebius_mul_log_eq_vonMangoldt, ArithmeticFunction.mul_apply,
+        ArithmeticFunction.log_apply, ArithmeticFunction.intCoe_apply]
+      exact (Nat.sum_divisorsAntidiagonal fun i j => (μ i : ℝ) * Real.log (j : ℝ)).symm
+    simp only [f, mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, hzero, hlog,
+      zero_mul, sub_zero]
+  change 2 * (∑ d ∈ t.divisors, g d) = Λ t
+  calc
+    _ = (∑ d ∈ t.divisors, g (t / d)) + ∑ d ∈ t.divisors, g d := by
+      rw [Nat.sum_div_divisors, two_mul]
+    _ = _ := ?_
+  rw [← Finset.sum_add_distrib, ← hsum]
+  apply Finset.sum_congr rfl
+  intro d hd
+  let k := t / d
+  have hd0 : 0 < d := Nat.pos_of_mem_divisors hd
+  obtain ⟨hdt, ht0⟩ := Nat.mem_divisors.mp hd
+  have hk0 : 0 < k := Nat.div_pos (Nat.le_of_dvd (Nat.pos_of_ne_zero ht0) hdt) hd0
+  have heq : d * k = t := Nat.mul_div_cancel' hdt
+  have hkdiv : t / k = d := by simpa only [heq] using Nat.mul_div_cancel d hk0
+  have hsq : Squarefree (d * k) := by simpa only [heq] using ht
+  have hmu : (μ k : ℝ) = -(μ d : ℝ) := by
+    have hmul : μ d * μ k = -1 := by
+      rw [← isMultiplicative_moebius.map_mul_of_coprime (Nat.coprime_of_squarefree_mul hsq),
+        heq, hodd]
+    have hsqd : μ d * μ d = 1 := by
+      simpa [pow_two] using moebius_sq_eq_one_of_squarefree
+        (hsq.squarefree_of_dvd (dvd_mul_right d k))
+    exact_mod_cast (show μ k = -μ d by
+      calc
+        μ k = (μ d * μ d) * μ k := by rw [hsqd, one_mul]
+        _ = μ d * (μ d * μ k) := by rw [mul_assoc]
+        _ = -μ d := by rw [hmul, mul_neg, mul_one])
+  have hlogs : Real.log (t : ℝ) = Real.log (d : ℝ) + Real.log (k : ℝ) := by
+    calc
+      _ = Real.log ((d : ℝ) * k) := by exact congrArg Real.log (by exact_mod_cast heq.symm)
+      _ = _ := Real.log_mul (by exact_mod_cast hd0.ne') (by exact_mod_cast hk0.ne')
+  have hf : f k = f d := by
+    change (μ k : ℝ) * (Real.log (t / k : ℕ) - Real.log (t : ℝ) / 2) =
+      (μ d : ℝ) * (Real.log (k : ℝ) - Real.log (t : ℝ) / 2)
+    rw [hkdiv, hmu, hlogs]
+    ring
+  change g k + g d = f d
+  unfold g
+  rw [hkdiv, hf]
+  change (if d < k then f d else 0) + (if k < d then f d else 0) = f d
+  rcases lt_trichotomy d k with hlt | he | hgt
+  · simp [hlt, not_lt_of_gt hlt]
+  · have hf0 : f d = 0 := by
+      change (μ d : ℝ) * (Real.log (k : ℝ) - Real.log (t : ℝ) / 2) = 0
+      rw [hlogs, he]
+      ring
+    simp [hf0]
+  · simp [hgt, not_lt_of_gt hgt]
+
 end TypeII
 
 #print axioms zeroCorrection_eq_criticalLine_sum
@@ -1041,6 +1111,7 @@ end TypeII
 #print axioms truncated_moebius_log_of_large_prime
 #print axioms midpoint_log_coefficient_large_prime
 #print axioms log_coefficient_of_large_prime
+#print axioms odd_squarefree_centered_log_split
 #print axioms vaughan_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
