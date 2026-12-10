@@ -1,6 +1,7 @@
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Data.Finset.NatDivisors
 import Mathlib.Data.Int.CardIntervalMod
 import Mathlib.Data.Nat.Choose.Sum
@@ -1220,6 +1221,36 @@ theorem prime_indicator_eq_midpoint_moebius {t : ℕ} (ht : Squarefree t) (ht1 :
       · simp [h, not_lt_of_gt h]
     rw [← Finset.sum_add_distrib, hsplit, ht0]
 
+/-- On a squarefree integer the complementary divisor sign is obtained
+by multiplying the original sign by the sign of the integer. -/
+theorem moebius_complement_value {t d : ℕ} (ht : Squarefree t) (hd : d ∈ t.divisors) :
+    μ (t / d) = μ t * μ d := by
+  have heq : d * (t / d) = t := Nat.mul_div_cancel' (Nat.mem_divisors.mp hd).1
+  have hsq : Squarefree (d * (t / d)) := by simpa only [heq] using ht
+  have hmul : μ d * μ (t / d) = μ t := by
+    rw [← isMultiplicative_moebius.map_mul_of_coprime (Nat.coprime_of_squarefree_mul hsq), heq]
+  have hsqd : μ d * μ d = 1 := by
+    simpa [pow_two] using moebius_sq_eq_one_of_squarefree
+      (hsq.squarefree_of_dvd (dvd_mul_right d (t / d)))
+  calc
+    μ (t / d) = (μ d * μ d) * μ (t / d) := by rw [hsqd, one_mul]
+    _ = μ t * μ d := by rw [mul_assoc, hmul, mul_comm]
+
+/-- An upper divisor cutoff is a complementary short-cofactor cutoff,
+with the Möbius sign of the original squarefree integer outside the sum. -/
+theorem upper_moebius_eq_short_cofactor {t : ℕ} (ht : Squarefree t) (D : ℕ) :
+    (∑ d ∈ t.divisors, if D < d then μ d else 0) =
+      μ t * ∑ d ∈ t.divisors, if D < t / d then μ d else 0 := by
+  calc
+    _ = ∑ d ∈ t.divisors, if D < t / d then μ (t / d) else 0 :=
+      (Nat.sum_div_divisors t (fun d => if D < d then μ d else 0)).symm
+    _ = _ := by
+      rw [Finset.mul_sum]
+      apply Finset.sum_congr rfl
+      intro d hd
+      rw [moebius_complement_value ht hd]
+      split <;> simp
+
 end TypeII
 
 /-- Truncating inclusion-exclusion at order `k` leaves an error bounded
@@ -1570,6 +1601,21 @@ theorem poissonHeisenberg_lattice_invariant (W : ℝ → ℂ) (c p q r : ℝ)
   rw [harg, hphase, Complex.ofReal_add, add_mul, Complex.exp_add,
     Complex.ofReal_intCast, Complex.exp_int_mul_two_pi_mul_I, mul_one]
 
+/-- Along the right-invariant horizontal direction the phase variation
+depends on the shifted mode index `j - q`. -/
+theorem poisson_horizontal_phase_sub_le (p q r s j : ℝ) :
+    ‖Complex.exp (((r + s * q - j * (p + s) : ℝ) : ℂ) * (2 * Real.pi * Complex.I)) -
+      Complex.exp (((r - j * p : ℝ) : ℂ) * (2 * Real.pi * Complex.I))‖ ≤
+    2 * Real.pi * (|s| * |q - j|) := by
+  have hcast (a : ℝ) : (a : ℂ) * (2 * Real.pi * Complex.I) =
+      Complex.I * (↑(2 * Real.pi * a) : ℂ) := by push_cast; ring
+  have hphase : r + s * q - j * (p + s) = (r - j * p) + s * (q - j) := by ring
+  rw [hphase, Complex.ofReal_add, add_mul, Complex.exp_add, ← mul_sub_one]
+  rw [norm_mul, hcast (r - j * p), Complex.norm_exp_I_mul_ofReal, one_mul]
+  rw [hcast (s * (q - j))]
+  refine Real.norm_exp_I_mul_ofReal_sub_one_le.trans_eq ?_
+  rw [Real.norm_eq_abs, abs_mul, abs_mul s, abs_of_nonneg (by positivity : 0 ≤ 2 * Real.pi)]
+
 #print axioms compact_grid_support
 #print axioms zeroCorrection_eq_criticalLine_sum
 #print axioms triangular_cutoff_cosine_nonneg
@@ -1593,6 +1639,8 @@ theorem poissonHeisenberg_lattice_invariant (W : ℝ → ℂ) (c p q r : ℝ)
 #print axioms even_squarefree_half_moebius_eq_zero
 #print axioms upper_moebius_of_large_prime
 #print axioms prime_indicator_eq_midpoint_moebius
+#print axioms moebius_complement_value
+#print axioms upper_moebius_eq_short_cofactor
 #print axioms truncated_inclusion_exclusion_error
 #print axioms truncated_prime_factor_sieve_error
 #print axioms rational_log_ratio_lower
@@ -1610,6 +1658,7 @@ theorem poissonHeisenberg_lattice_invariant (W : ℝ → ℂ) (c p q r : ℝ)
 #print axioms weighted_midpoint_layer_cancel
 #print axioms midpoint_weight_negative_boundary
 #print axioms poissonHeisenberg_lattice_invariant
+#print axioms poisson_horizontal_phase_sub_le
 #print axioms vaughan_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
