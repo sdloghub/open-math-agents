@@ -1,6 +1,7 @@
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
+import Mathlib.Analysis.SpecialFunctions.Complex.CircleAddChar
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Data.Finset.NatDivisors
 import Mathlib.Data.Int.CardIntervalMod
@@ -1576,6 +1577,35 @@ theorem midpoint_weight_negative_boundary (w : ℝ) :
   · exact (min_le_left _ _).trans (by linarith)
   · exact (min_le_right _ _).trans (by linarith [le_of_lt (lt_of_not_ge h)])
 
+/-- For a five-factor number with all pairs below the midpoint and all
+triples above it, a small marked exponent controls the error from the
+limiting negative boundary coefficient. -/
+theorem five_factor_midpoint_weight_le (w : ℝ → ℝ) {L a b c d s : ℝ}
+    (hw : ∀ x y : ℝ, |w x - w y| ≤ L * |x - y|) (hw0 : w 0 = 1)
+    (hs : 0 ≤ s) (htotal : a + b + c + d + s = 1)
+    (hab : a + b ≤ 1 / 2) (hac : a + c ≤ 1 / 2) (had : a + d ≤ 1 / 2)
+    (hbc : b + c ≤ 1 / 2) (hbd : b + d ≤ 1 / 2) (hcd : c + d ≤ 1 / 2) :
+    w s - 1 + (w a - w (s + a)) + (w b - w (s + b)) +
+        (w c - w (s + c)) + (w d - w (s + d)) -
+        (w (a + b) + w (a + c) + w (a + d) + w (b + c) + w (b + d) + w (c + d)) ≤
+      -6 * w (1 / 2) + 8 * L * s := by
+  have hwmark : w s - 1 ≤ L * s := by
+    simpa [hw0, abs_of_nonneg hs] using (abs_le.mp (hw s 0)).2
+  have hshift (x : ℝ) : w x - w (s + x) ≤ L * s := by
+    have hx : x - (s + x) = -s := by ring
+    simpa [hx, abs_of_nonneg hs] using (abs_le.mp (hw x (s + x))).2
+  have hpair (x : ℝ) (hx : x ≤ 1 / 2) :
+      w (1 / 2) - w x ≤ L * (1 / 2 - x) := by
+    have h := (abs_le.mp (hw (1 / 2) x)).2
+    rw [abs_of_nonneg (sub_nonneg.mpr hx)] at h
+    exact h
+  have hwidth :
+      (1 / 2 - (a + b)) + (1 / 2 - (a + c)) + (1 / 2 - (a + d)) +
+        (1 / 2 - (b + c)) + (1 / 2 - (b + d)) + (1 / 2 - (c + d)) = 3 * s := by
+    linarith
+  nlinarith [hshift a, hshift b, hshift c, hshift d, hpair _ hab, hpair _ hac,
+    hpair _ had, hpair _ hbc, hpair _ hbd, hpair _ hcd, congrArg (L * ·) hwidth]
+
 /-- The periodized Poisson amplitude on real Heisenberg coordinates. -/
 noncomputable def poissonHeisenberg (W : ℝ → ℂ) (c p q r : ℝ) : ℂ :=
   ∑' j : ℤ, W (c * (j - q)) *
@@ -1615,6 +1645,75 @@ theorem poisson_horizontal_phase_sub_le (p q r s j : ℝ) :
   rw [hcast (s * (q - j))]
   refine Real.norm_exp_I_mul_ofReal_sub_one_le.trans_eq ?_
   rw [Real.norm_eq_abs, abs_mul, abs_mul s, abs_of_nonneg (by positivity : 0 ≤ 2 * Real.pi)]
+
+/-- A selected entry in each row survives averaging additive-character
+product tests. This detects sparse diagonals in short-interval matrices. -/
+theorem exists_character_test_of_selected_entries {ι : Type*} {N : ℕ} [NeZero N]
+    (s : Finset ι) (t : Finset (ZMod N)) (k : ι → ZMod N) (M : ι → ZMod N → ℝ)
+    (hk : ∀ i ∈ s, k i ∈ t) :
+    ∃ a : ZMod N, (∑ i ∈ s, M i (k i)) ≤
+      ∑ i ∈ s, ∑ j ∈ t, M i j * (ZMod.stdAddChar ((j - k i) * a)).re := by
+  classical
+  let F (a : ZMod N) : ℝ := ∑ i ∈ s, ∑ j ∈ t, M i j * (ZMod.stdAddChar ((j - k i) * a)).re
+  have hchar (i : ι) (j : ZMod N) :
+      (∑ a : ZMod N, (ZMod.stdAddChar ((j - k i) * a)).re) =
+        if j = k i then (N : ℝ) else 0 := by
+    rw [← Complex.re_sum]
+    by_cases hj : j = k i
+    · simp [hj, ZMod.card]
+    · rw [if_neg hj]
+      change (∑ a : ZMod N, (ZMod.stdAddChar.mulShift (j - k i)) a).re = 0
+      rw [AddChar.sum_eq_zero_of_ne_one
+        (ZMod.isPrimitive_stdAddChar N (sub_ne_zero.mpr hj)), Complex.zero_re]
+  have hsum : (∑ a, F a) = (N : ℝ) * ∑ i ∈ s, M i (k i) := by
+    calc
+      _ = ∑ i ∈ s, ∑ j ∈ t, M i j * ∑ a : ZMod N, (ZMod.stdAddChar ((j - k i) * a)).re := by
+        dsimp [F]
+        rw [Finset.sum_comm]
+        apply Finset.sum_congr rfl
+        intro i _
+        rw [Finset.sum_comm]
+        simp only [Finset.mul_sum]
+      _ = _ := by
+        rw [Finset.mul_sum]
+        apply Finset.sum_congr rfl
+        intro i hi
+        simp only [hchar, mul_ite, mul_zero, Finset.sum_ite_eq', hk i hi, if_true]
+        exact mul_comm _ _
+  by_contra! h
+  have hlt := Finset.sum_lt_sum_of_nonempty (Finset.univ_nonempty (α := ZMod N))
+    (fun a _ => h a)
+  rw [hsum] at hlt
+  simp only [Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul, lt_self_iff_false] at hlt
+
+/-- On the central range of rows the fractional-part probe advances by a
+bounded positive step for either Oppermann endpoint. -/
+theorem oppermann_central_row_step {n x m : ℝ} (hn : 25 ≤ n)
+    (hxlo : n * (n - 1) ≤ x) (hxhi : x ≤ n ^ 2)
+    (hmlo : 11 * n / 10 ≤ m) (hmhi : m + 1 ≤ 6 * n / 5) :
+    1 / 6 ≤ (m + 1 + x / (m + 1)) - (m + x / m) ∧
+      (m + 1 + x / (m + 1)) - (m + x / m) ≤ 1 / 3 := by
+  have hm0 : 0 < m := by linarith
+  have hm1 : 0 < m + 1 := by linarith
+  have hden := mul_pos hm0 hm1
+  have hstep :
+      (m + 1 + x / (m + 1)) - (m + x / m) = 1 - x / (m * (m + 1)) := by
+    field_simp [hm0.ne', hm1.ne']
+    ring
+  have hlo : (11 * n / 10) * (11 * n / 10) ≤ m * (m + 1) :=
+    mul_le_mul hmlo (by linarith) (by linarith) hm0.le
+  have hhi : m * (m + 1) ≤ (6 * n / 5) * (6 * n / 5) :=
+    mul_le_mul (by linarith) hmhi hm1.le (by linarith)
+  have hbase : (24 / 25 : ℝ) * n ^ 2 ≤ n * (n - 1) := by
+    nlinarith [mul_nonneg (show 0 ≤ n by linarith) (sub_nonneg.mpr hn)]
+  rw [hstep]
+  constructor
+  · have hupper : x / (m * (m + 1)) ≤ 5 / 6 := by
+      rw [div_le_iff₀ hden]
+      nlinarith [sq_nonneg n]
+    linarith
+  · rw [sub_le_comm, le_div_iff₀ hden]
+    nlinarith
 
 #print axioms compact_grid_support
 #print axioms zeroCorrection_eq_criticalLine_sum
@@ -1657,8 +1756,11 @@ theorem poisson_horizontal_phase_sub_le (p q r s j : ℝ) :
 #print axioms poisson_padded_support_bound
 #print axioms weighted_midpoint_layer_cancel
 #print axioms midpoint_weight_negative_boundary
+#print axioms five_factor_midpoint_weight_le
 #print axioms poissonHeisenberg_lattice_invariant
 #print axioms poisson_horizontal_phase_sub_le
+#print axioms exists_character_test_of_selected_entries
+#print axioms oppermann_central_row_step
 #print axioms vaughan_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
