@@ -1,5 +1,6 @@
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
+import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Data.Finset.NatDivisors
 import Mathlib.Data.Int.CardIntervalMod
 import Mathlib.Data.Nat.Choose.Sum
@@ -1185,6 +1186,24 @@ theorem truncated_prime_factor_sieve_error (t k z : ℕ) :
   simpa only [Finset.card_powersetCard, Finset.card_eq_zero] using
     truncated_inclusion_exclusion_error (t.primeFactors.filter (· ≤ z)).card k
 
+/-- A rational lower bound for the log masses used in the prime-factor
+regions. The first term of the odd log series already suffices. -/
+theorem rational_log_ratio_lower {a b : ℝ} (ha : 0 < a) (hab : a ≤ b) :
+    2 * (b - a) / (b + a) ≤ Real.log (b / a) := by
+  let x := (b - a) / (b + a)
+  have hba : 0 < b + a := add_pos (ha.trans_le hab) ha
+  have hx0 : 0 ≤ x := div_nonneg (sub_nonneg.mpr hab) hba.le
+  have hx1 : x < 1 := (div_lt_one hba).mpr (by linarith)
+  have hratio : (1 + x) / (1 - x) = b / a := by
+    dsimp [x]
+    field_simp [ha.ne', hba.ne']
+    ring
+  have h := Real.sum_range_le_log_div hx0 hx1 1
+  simp [hratio] at h
+  rw [mul_div_assoc]
+  change 2 * x ≤ Real.log (b / a)
+  linarith
+
 #print axioms zeroCorrection_eq_criticalLine_sum
 #print axioms triangular_cutoff_cosine_nonneg
 #print axioms typeII_prime_power_split
@@ -1208,6 +1227,7 @@ theorem truncated_prime_factor_sieve_error (t k z : ℕ) :
 #print axioms upper_moebius_of_large_prime
 #print axioms truncated_inclusion_exclusion_error
 #print axioms truncated_prime_factor_sieve_error
+#print axioms rational_log_ratio_lower
 #print axioms vaughan_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
