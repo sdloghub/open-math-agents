@@ -4,6 +4,7 @@ import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Data.Finset.NatDivisors
 import Mathlib.Data.Int.CardIntervalMod
 import Mathlib.Data.Nat.Choose.Sum
+import Mathlib.Data.Nat.Totient
 import Mathlib.NumberTheory.ArithmeticFunction.VonMangoldt
 import Mathlib.NumberTheory.LSeries.ZetaZeros
 import Mathlib.Tactic
@@ -46,6 +47,31 @@ theorem right_endpoints (n : ℕ) :
     (((n * (n + 1) : ℕ) : ℝ) = u ^ 2 + u / 2 - 3 / 16) := by
   simp only [gridPoint, if_true, Nat.cast_mul, Nat.cast_pow, Nat.cast_add, Nat.cast_one]
   constructor <;> ring
+
+/-- A linear window of radius `u / 4` lies inside the corresponding strict
+Oppermann interval. -/
+theorem compact_grid_support {n t : ℕ} (hn : 2 ≤ n) (right : Bool)
+    (ht : |(t : ℝ) - (gridPoint n right) ^ 2| ≤ gridPoint n right / 4) :
+    t ∈ if right then Ioo (n ^ 2) (n * (n + 1)) else Ioo (n * (n - 1)) (n ^ 2) := by
+  have hnR : (2 : ℝ) ≤ n := by exact_mod_cast hn
+  have hn1 : 1 ≤ n := by omega
+  cases right with
+  | false =>
+    simp only [Bool.false_eq_true, if_false, Finset.mem_Ioo]
+    have h := left_endpoints n hn1
+    obtain ⟨ha, hb⟩ := abs_le.mp ht
+    have hu : 0 < gridPoint n false := by unfold gridPoint; simp; linarith
+    constructor
+    · exact_mod_cast (show (((n * (n - 1)) : ℕ) : ℝ) < t by rw [h.1]; linarith)
+    · exact_mod_cast (show (t : ℝ) < ((n ^ 2 : ℕ) : ℝ) by rw [h.2]; linarith)
+  | true =>
+    simp only [if_true, Finset.mem_Ioo]
+    have h := right_endpoints n
+    obtain ⟨ha, hb⟩ := abs_le.mp ht
+    have hu : (2 : ℝ) ≤ gridPoint n true := by unfold gridPoint; simp; linarith
+    constructor
+    · exact_mod_cast (show ((n ^ 2 : ℕ) : ℝ) < t by rw [h.1]; linarith)
+    · exact_mod_cast (show (t : ℝ) < (((n * (n + 1)) : ℕ) : ℝ) by rw [h.2]; linarith)
 
 /-- Compare the exact logarithmic half-width with the relative linear widths
 at the two endpoints. -/
@@ -1160,6 +1186,40 @@ theorem upper_moebius_of_large_prime {s m B : ℕ} (hs : s.Prime)
     simpa using Nat.mul_le_mul_left s (Nat.pos_of_mem_divisors hd)
   simp [not_lt_of_ge hdm, hBs.trans_le hsd]
 
+/-- The midpoint sum on composites represents the prime indicator after
+adding back the lower-divisor sum. This is the exact identity before any
+Poisson or short-interval estimate. -/
+theorem prime_indicator_eq_midpoint_moebius {t : ℕ} (ht : Squarefree t) (ht1 : t ≠ 1) :
+    (if t.Prime then 1 else 0 : ℤ) =
+      (if t.Prime then 0 else ∑ d ∈ t.divisors, if t / d < d then μ d else 0) +
+      (∑ d ∈ t.divisors, if d < t / d then μ d else 0) := by
+  by_cases hp : t.Prime
+  · simp only [hp, if_true, zero_add]
+    rw [hp.divisors, Finset.sum_insert (by simpa using hp.ne_one.symm), Finset.sum_singleton]
+    simp [hp.one_lt, Nat.div_self hp.pos, not_lt_of_ge hp.one_lt.le]
+  · simp only [hp, if_false]
+    have ht0 : (∑ d ∈ t.divisors, μ d) = 0 := by
+      rw [← coe_mul_zeta_apply, moebius_mul_coe_zeta]
+      simp [ht1]
+    have hsplit : (∑ d ∈ t.divisors,
+        ((if t / d < d then μ d else 0) + (if d < t / d then μ d else 0))) =
+        (∑ d ∈ t.divisors, μ d) := by
+      apply Finset.sum_congr rfl
+      intro d hd
+      have heq : d * (t / d) = t := Nat.mul_div_cancel' (Nat.mem_divisors.mp hd).1
+      have hne : d ≠ t / d := by
+        intro h
+        have hsq : Squarefree (d * (t / d)) := by simpa only [heq] using ht
+        have hd1 : d = 1 := by simpa [← h] using Nat.coprime_of_squarefree_mul hsq
+        apply ht1
+        calc
+          t = d * (t / d) := heq.symm
+          _ = 1 := by rw [← h, hd1, one_mul]
+      rcases lt_or_gt_of_ne hne with h | h
+      · simp [h, not_lt_of_gt h]
+      · simp [h, not_lt_of_gt h]
+    rw [← Finset.sum_add_distrib, hsplit, ht0]
+
 end TypeII
 
 /-- Truncating inclusion-exclusion at order `k` leaves an error bounded
@@ -1204,6 +1264,34 @@ theorem rational_log_ratio_lower {a b : ℝ} (ha : 0 < a) (hab : a ≤ b) :
   change 2 * x ≤ Real.log (b / a)
   linarith
 
+/-- Expand the gcd weight in the zero Poisson mode into restrictions to
+multiples of divisors of the modulus. -/
+theorem sum_gcd_weight_eq_totient_sum {a : ℕ} (ha : a ≠ 0)
+    (s : Finset ℕ) (w : ℕ → ℝ) :
+    (∑ d ∈ s, w d * ((a.gcd d : ℕ) : ℝ)) =
+    ∑ e ∈ a.divisors, (e.totient : ℝ) * ∑ d ∈ s.filter (e ∣ ·), w d := by
+  have hdiv (d : ℕ) : (a.gcd d).divisors = a.divisors.filter (· ∣ d) := by
+    ext e
+    simp [Nat.mem_divisors, Nat.gcd_ne_zero_left ha, ha, Nat.dvd_gcd_iff]
+  calc
+    _ = ∑ d ∈ s, w d * (∑ e ∈ a.divisors.filter (· ∣ d), (e.totient : ℝ)) := by
+      apply Finset.sum_congr rfl
+      intro d _
+      rw [← hdiv d, ← Nat.cast_sum, Nat.sum_totient]
+    _ = ∑ d ∈ s, ∑ e ∈ a.divisors, if e ∣ d then w d * (e.totient : ℝ) else 0 := by
+      apply Finset.sum_congr rfl
+      intro d _
+      rw [Finset.mul_sum, Finset.sum_filter]
+    _ = _ := by
+      rw [Finset.sum_comm]
+      apply Finset.sum_congr rfl
+      intro e _
+      rw [Finset.mul_sum, Finset.sum_filter]
+      apply Finset.sum_congr rfl
+      intro d _
+      split <;> simp_all [mul_comm]
+
+#print axioms compact_grid_support
 #print axioms zeroCorrection_eq_criticalLine_sum
 #print axioms triangular_cutoff_cosine_nonneg
 #print axioms typeII_prime_power_split
@@ -1225,9 +1313,11 @@ theorem rational_log_ratio_lower {a b : ℝ} (ha : 0 < a) (hab : a ≤ b) :
 #print axioms odd_squarefree_centered_log_split
 #print axioms even_squarefree_half_moebius_eq_zero
 #print axioms upper_moebius_of_large_prime
+#print axioms prime_indicator_eq_midpoint_moebius
 #print axioms truncated_inclusion_exclusion_error
 #print axioms truncated_prime_factor_sieve_error
 #print axioms rational_log_ratio_lower
+#print axioms sum_gcd_weight_eq_totient_sum
 #print axioms vaughan_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
