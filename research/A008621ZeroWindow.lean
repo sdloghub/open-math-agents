@@ -1091,6 +1091,73 @@ theorem odd_squarefree_centered_log_split {t : ℕ} (ht : Squarefree t)
     simp [hf0]
   · simp [hgt, not_lt_of_gt hgt]
 
+/-- The unweighted half-divisor sum vanishes for a nontrivial squarefree
+integer with an even number of prime factors. -/
+theorem even_squarefree_half_moebius_eq_zero {t : ℕ} (ht : Squarefree t)
+    (ht1 : t ≠ 1) (heven : μ t = 1) :
+    (∑ d ∈ t.divisors, if d < t / d then μ d else 0) = 0 := by
+  let g (d : ℕ) : ℤ := if d < t / d then μ d else 0
+  have hzero : (∑ d ∈ t.divisors, μ d) = 0 := by
+    rw [← coe_mul_zeta_apply, moebius_mul_coe_zeta]
+    simp [ht1]
+  have hsum : (∑ d ∈ t.divisors, (g (t / d) + g d)) = (∑ d ∈ t.divisors, μ d) := by
+    apply Finset.sum_congr rfl
+    intro d hd
+    let k := t / d
+    obtain ⟨hdt, ht0⟩ := Nat.mem_divisors.mp hd
+    have hk0 : 0 < k := Nat.div_pos (Nat.le_of_dvd (Nat.pos_of_ne_zero ht0) hdt)
+      (Nat.pos_of_mem_divisors hd)
+    have heq : d * k = t := Nat.mul_div_cancel' hdt
+    have hkdiv : t / k = d := by simpa only [heq] using Nat.mul_div_cancel d hk0
+    have hsq : Squarefree (d * k) := by simpa only [heq] using ht
+    have hcop := Nat.coprime_of_squarefree_mul hsq
+    have hmu : μ k = μ d := by
+      have hmul : μ d * μ k = 1 := by
+        rw [← isMultiplicative_moebius.map_mul_of_coprime hcop, heq, heven]
+      have hsqd : μ d * μ d = 1 := by
+        simpa [pow_two] using moebius_sq_eq_one_of_squarefree
+          (hsq.squarefree_of_dvd (dvd_mul_right d k))
+      calc
+        μ k = (μ d * μ d) * μ k := by rw [hsqd, one_mul]
+        _ = μ d * (μ d * μ k) := by rw [mul_assoc]
+        _ = μ d := by rw [hmul, mul_one]
+    change g k + g d = μ d
+    unfold g
+    rw [hkdiv, hmu]
+    change (if k < d then μ d else 0) + (if d < k then μ d else 0) = μ d
+    have hne : d ≠ k := by
+      intro h
+      have hd1 : d = 1 := by simpa [← h] using hcop
+      apply ht1
+      simpa [← h, hd1] using heq.symm
+    rcases lt_or_gt_of_ne hne with h | h
+    · simp [h, not_lt_of_gt h]
+    · simp [h, not_lt_of_gt h]
+  have htwo : (∑ d ∈ t.divisors, g d) + (∑ d ∈ t.divisors, g d) = 0 := calc
+    _ = (∑ d ∈ t.divisors, g (t / d)) + (∑ d ∈ t.divisors, g d) := by
+      rw [Nat.sum_div_divisors t g]
+    _ = 0 := by rw [← Finset.sum_add_distrib, hsum, hzero]
+  change (∑ d ∈ t.divisors, g d) = 0
+  omega
+
+/-- On the upper side of the divisor midpoint a prime larger than the
+cutoff leaves the negative of the whole Möbius divisor sum of its cofactor. -/
+theorem upper_moebius_of_large_prime {s m B : ℕ} (hs : s.Prime)
+    (hm : 0 < m) (hmB : m ≤ B) (hBs : B < s) :
+    (∑ d ∈ (s * m).divisors, (μ d : ℝ) * (if B < d then 1 else 0)) =
+      -(if m = 1 then 1 else 0) := by
+  have hsm : ¬ s ∣ m := fun h => (not_le_of_gt hBs) ((Nat.le_of_dvd hm h).trans hmB)
+  have hsum : (∑ d ∈ m.divisors, (μ d : ℝ)) = if m = 1 then 1 else 0 := by
+    rw [← Int.cast_sum, ← coe_mul_zeta_apply, moebius_mul_coe_zeta]
+    by_cases h : m = 1 <;> simp [h]
+  rw [moebius_divisor_pairing hs hsm, ← hsum, ← Finset.sum_neg_distrib]
+  apply Finset.sum_congr rfl
+  intro d hd
+  have hdm := (Nat.le_of_dvd hm (Nat.mem_divisors.mp hd).1).trans hmB
+  have hsd : s ≤ s * d := by
+    simpa using Nat.mul_le_mul_left s (Nat.pos_of_mem_divisors hd)
+  simp [not_lt_of_ge hdm, hBs.trans_le hsd]
+
 end TypeII
 
 #print axioms zeroCorrection_eq_criticalLine_sum
@@ -1112,6 +1179,8 @@ end TypeII
 #print axioms midpoint_log_coefficient_large_prime
 #print axioms log_coefficient_of_large_prime
 #print axioms odd_squarefree_centered_log_split
+#print axioms even_squarefree_half_moebius_eq_zero
+#print axioms upper_moebius_of_large_prime
 #print axioms vaughan_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
