@@ -1397,6 +1397,77 @@ theorem sum_abs_residue_error_le {ι : Type*} (s : Finset ι) (f : ι → ℝ) {
   rw [hsum, abs_of_nonneg (Finset.sum_nonneg fun _ _ => abs_nonneg _)] at hb
   exact hb
 
+/-- A moment with base `a` bounds the absolute mass beyond the factor-count
+cutoff `k`, provided the summand is bounded by a nonnegative weight times
+`2 ^ count`. The input summand may already include a bounded test weight. -/
+theorem abs_factor_count_tail_le {ι : Type*} (s : Finset ι)
+    (count : ι → ℕ) (f w : ι → ℝ) (k : ℕ) {a : ℝ} (ha : 2 ≤ a)
+    (hw : ∀ i ∈ s, 0 ≤ w i)
+    (hf : ∀ i ∈ s, |f i| ≤ w i * 2 ^ count i) :
+    (∑ i ∈ s.filter (fun i => k ≤ count i), |f i|) ≤
+      (2 / a) ^ k * ∑ i ∈ s, w i * a ^ count i := by
+  have ha0 : 0 < a := by linarith
+  have hk : 0 < a ^ k := pow_pos ha0 _
+  rw [div_pow, div_mul_eq_mul_div, le_div_iff₀ hk, Finset.sum_mul, Finset.mul_sum]
+  calc
+    ∑ i ∈ s.filter (fun i => k ≤ count i), |f i| * a ^ k ≤
+        ∑ i ∈ s.filter (fun i => k ≤ count i), 2 ^ k * (w i * a ^ count i) := by
+      apply Finset.sum_le_sum
+      intro i hi
+      obtain ⟨his, hik⟩ := Finset.mem_filter.mp hi
+      obtain ⟨j, hj⟩ := Nat.exists_eq_add_of_le hik
+      have hp : (2 : ℝ) ^ j ≤ a ^ j := pow_le_pow_left₀ (by norm_num) ha _
+      calc
+        |f i| * a ^ k ≤ (w i * 2 ^ count i) * a ^ k :=
+          mul_le_mul_of_nonneg_right (hf i his) hk.le
+        _ ≤ 2 ^ k * (w i * a ^ count i) := by
+          rw [hj, pow_add, pow_add]
+          have hweight : 0 ≤ w i * 2 ^ k * a ^ k :=
+            mul_nonneg (mul_nonneg (hw i his) (by positivity)) hk.le
+          calc
+            _ = (w i * 2 ^ k * a ^ k) * 2 ^ j := by ring
+            _ ≤ (w i * 2 ^ k * a ^ k) * a ^ j := mul_le_mul_of_nonneg_left hp hweight
+            _ = _ := by ring
+    _ ≤ ∑ i ∈ s, 2 ^ k * (w i * a ^ count i) := by
+      apply Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _)
+      intro i hi _
+      positivity [hw i hi]
+
+/-- Replacing logarithmic weights by their value at the left endpoint
+costs at most the relative interval width times the absolute coefficient mass. -/
+theorem abs_log_weight_replacement_le {ι : Type*} (s : Finset ι) (t c : ι → ℝ)
+    {x H : ℝ} (hx : 0 < x) (ht : ∀ i ∈ s, x ≤ t i ∧ t i ≤ x + H) :
+    |(∑ i ∈ s, c i * Real.log (t i)) - Real.log x * ∑ i ∈ s, c i| ≤
+      (H / x) * ∑ i ∈ s, |c i| := by
+  rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_sub_distrib]
+  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum ?_)
+  intro i hi
+  obtain ⟨hlo, hhi⟩ := ht i hi
+  have hti := hx.trans_le hlo
+  have hlog : 0 ≤ Real.log (t i) - Real.log x :=
+    sub_nonneg.mpr (Real.log_le_log hx hlo)
+  have hbound : Real.log (t i) - Real.log x ≤ H / x := by
+    rw [← Real.log_div hti.ne' hx.ne']
+    refine (Real.log_le_sub_one_of_pos (div_pos hti hx)).trans ?_
+    rw [sub_le_iff_le_add, div_le_iff₀ hx]
+    nlinarith [div_mul_cancel₀ H hx.ne']
+  rw [mul_comm (Real.log x), ← mul_sub, abs_mul, abs_of_nonneg hlog, mul_comm (H / x)]
+  exact mul_le_mul_of_nonneg_left hbound (abs_nonneg _)
+
+/-- Bound the density integrand for balanced prime triples with all exponents
+at least one fifth, taking `c` to be a largest exponent. -/
+theorem balanced_triple_product_ge {a b c : ℝ} (ha : 1 / 5 ≤ a) (hb : 1 / 5 ≤ b)
+    (hc : 1 / 3 ≤ c) (hc' : c ≤ 1 / 2) (hsum : a + b + c = 1) :
+    3 / 100 ≤ a * b * c := by
+  have hab : (a + b) / 5 - 1 / 25 ≤ a * b := by
+    nlinarith [mul_nonneg (sub_nonneg.mpr ha) (sub_nonneg.mpr hb)]
+  have hs : (a + b) / 5 - 1 / 25 = (4 / 5 - c) / 5 := by linarith
+  have hcurve : 3 / 100 ≤ (4 / 5 - c) / 5 * c := by
+    have h1 : 0 ≤ c - 3 / 10 := by linarith
+    nlinarith [mul_nonneg h1 (sub_nonneg.mpr hc')]
+  rw [hs] at hab
+  exact hcurve.trans (mul_le_mul_of_nonneg_right hab (by linarith))
+
 #print axioms compact_grid_support
 #print axioms zeroCorrection_eq_criticalLine_sum
 #print axioms triangular_cutoff_cosine_nonneg
@@ -1427,6 +1498,9 @@ theorem sum_abs_residue_error_le {ι : Type*} (s : Finset ι) (f : ι → ℝ) {
 #print axioms sum_gcd_function_eq_moebius_sum
 #print axioms sum_mul_mod_eq_gcd_sum
 #print axioms sum_abs_residue_error_le
+#print axioms abs_factor_count_tail_le
+#print axioms abs_log_weight_replacement_le
+#print axioms balanced_triple_product_ge
 #print axioms vaughan_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
