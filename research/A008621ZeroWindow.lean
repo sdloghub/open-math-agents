@@ -1291,6 +1291,112 @@ theorem sum_gcd_weight_eq_totient_sum {a : ℕ} (ha : a ≠ 0)
       intro d _
       split <;> simp_all [mul_comm]
 
+/-- A function of the gcd with the modulus expands into weights supported
+on divisor multiples. This covers the zero mode for general periodic weights. -/
+theorem sum_gcd_function_eq_moebius_sum {a : ℕ} (ha : a ≠ 0)
+    (s : Finset ℕ) (w F : ℕ → ℝ) :
+    (∑ d ∈ s, w d * F (a.gcd d)) =
+      ∑ e ∈ a.divisors,
+        (∑ p ∈ e.divisorsAntidiagonal, (ArithmeticFunction.moebius p.1 : ℝ) * F p.2) *
+          ∑ d ∈ s.filter (e ∣ ·), w d := by
+  let f (e : ℕ) : ℝ :=
+    ∑ p ∈ e.divisorsAntidiagonal, (ArithmeticFunction.moebius p.1 : ℝ) * F p.2
+  have hInv : ∀ e > 0, (∑ p ∈ e.divisors, f p) = F e :=
+    ArithmeticFunction.sum_eq_iff_sum_mul_moebius_eq.mpr fun _ _ => rfl
+  have hdiv (d : ℕ) : (a.gcd d).divisors = a.divisors.filter (· ∣ d) := by
+    ext e
+    simp [Nat.mem_divisors, Nat.gcd_ne_zero_left ha, ha, Nat.dvd_gcd_iff]
+  change (∑ d ∈ s, w d * F (a.gcd d)) =
+    ∑ e ∈ a.divisors, f e * ∑ d ∈ s.filter (e ∣ ·), w d
+  calc
+    _ = ∑ d ∈ s, w d * (∑ e ∈ a.divisors.filter (· ∣ d), f e) := by
+      apply Finset.sum_congr rfl
+      intro d _
+      rw [← hdiv d, hInv _ (Nat.gcd_pos_of_pos_left d (Nat.pos_of_ne_zero ha))]
+    _ = ∑ d ∈ s, ∑ e ∈ a.divisors, if e ∣ d then w d * f e else 0 := by
+      apply Finset.sum_congr rfl
+      intro d _
+      rw [Finset.mul_sum, Finset.sum_filter]
+    _ = _ := by
+      rw [Finset.sum_comm]
+      apply Finset.sum_congr rfl
+      intro e _
+      rw [Finset.mul_sum, Finset.sum_filter]
+      apply Finset.sum_congr rfl
+      intro d _
+      split <;> simp_all [mul_comm]
+
+/-- Multiplication modulo `m` visits every multiple of `gcd m d` with the
+same multiplicity. This is the finite average in the periodic zero mode. -/
+theorem sum_mul_mod_eq_gcd_sum {m : ℕ} (hm : 0 < m) (d : ℕ) (W : ℕ → ℝ) :
+    let g := m.gcd d
+    (∑ k ∈ Finset.range m, W ((d * k) % m)) =
+      (g : ℝ) * ∑ j ∈ Finset.range (m / g), W (g * j) := by
+  let g := m.gcd d
+  let c := m / g
+  let a := d / g
+  have hg : 0 < g := Nat.gcd_pos_of_pos_left d hm
+  have hmc : g * c = m := Nat.mul_div_cancel' (Nat.gcd_dvd_left m d)
+  have hda : g * a = d := Nat.mul_div_cancel' (Nat.gcd_dvd_right m d)
+  have hc : 0 < c := Nat.pos_of_ne_zero (fun hc0 =>
+    hm.ne' (by simpa only [hc0, mul_zero] using hmc.symm))
+  have hcop : c.Coprime a := Nat.coprime_div_gcd_div_gcd hg
+  let f (k : ℕ) : ℕ := (a * k) % c
+  have hinj : Set.InjOn f (Finset.range c : Set ℕ) := by
+    intro i hi j hj hij
+    exact (Nat.ModEq.cancel_left_of_coprime hcop.gcd_eq_one hij).eq_of_lt_of_lt
+      (Finset.mem_range.mp hi) (Finset.mem_range.mp hj)
+  have himage : (Finset.range c).image f = Finset.range c := by
+    apply Finset.eq_of_subset_of_card_le
+    · intro i hi
+      obtain ⟨j, _, rfl⟩ := Finset.mem_image.mp hi
+      exact Finset.mem_range.mpr (Nat.mod_lt _ hc)
+    · exact (Finset.card_image_of_injOn hinj).ge
+  have hperm : (∑ k ∈ Finset.range c, W (g * f k)) = ∑ j ∈ Finset.range c, W (g * j) := by
+    calc
+      _ = ∑ j ∈ (Finset.range c).image f, W (g * j) := (Finset.sum_image hinj).symm
+      _ = _ := by rw [himage]
+  have hrepeat (v : ℕ) : (∑ k ∈ Finset.range (v * c), W (g * f k)) =
+      (v : ℝ) * ∑ k ∈ Finset.range c, W (g * f k) := by
+    induction v with
+    | zero => simp
+    | succ v ih =>
+      rw [Nat.succ_mul, Finset.sum_range_add, ih, Nat.cast_succ, add_mul, one_mul]
+      congr 1
+      apply Finset.sum_congr rfl
+      intro k _
+      have hmod : f (v * c + k) = f k := by
+        change (a * (v * c + k)) % c = (a * k) % c
+        rw [mul_add, ← mul_assoc, mul_comm (a * v) c, Nat.mul_add_mod]
+      rw [hmod]
+  have hmod (k : ℕ) : (d * k) % m = g * f k := by
+    change (d * k) % m = g * ((a * k) % c)
+    rw [← hda, ← hmc, mul_assoc, Nat.mul_mod_mul_left]
+  change (∑ k ∈ Finset.range m, W ((d * k) % m)) =
+    (g : ℝ) * ∑ j ∈ Finset.range c, W (g * j)
+  simp_rw [hmod, ← hmc]
+  rw [hrepeat, hperm]
+
+/-- Uniform control against all bounded signs controls the total residue
+discrepancy. The sign test may depend on the discrepancy itself. -/
+theorem sum_abs_residue_error_le {ι : Type*} (s : Finset ι) (f : ι → ℝ) {A : ℝ}
+    (h : ∀ g : ι → ℝ, (∀ i ∈ s, |g i| ≤ 1) → |∑ i ∈ s, g i * f i| ≤ A) :
+    ∑ i ∈ s, |f i| ≤ A := by
+  let sign (i : ι) : ℝ := if 0 ≤ f i then 1 else -1
+  have hsign : ∀ i ∈ s, |sign i| ≤ 1 := by
+    intro i _
+    dsimp [sign]
+    split <;> norm_num
+  have hsum : (∑ i ∈ s, sign i * f i) = ∑ i ∈ s, |f i| := by
+    apply Finset.sum_congr rfl
+    intro i _
+    by_cases hi : 0 ≤ f i
+    · simp [sign, hi, abs_of_nonneg hi]
+    · simp [sign, hi, abs_of_neg (lt_of_not_ge hi)]
+  have hb := h sign hsign
+  rw [hsum, abs_of_nonneg (Finset.sum_nonneg fun _ _ => abs_nonneg _)] at hb
+  exact hb
+
 #print axioms compact_grid_support
 #print axioms zeroCorrection_eq_criticalLine_sum
 #print axioms triangular_cutoff_cosine_nonneg
@@ -1318,6 +1424,9 @@ theorem sum_gcd_weight_eq_totient_sum {a : ℕ} (ha : a ≠ 0)
 #print axioms truncated_prime_factor_sieve_error
 #print axioms rational_log_ratio_lower
 #print axioms sum_gcd_weight_eq_totient_sum
+#print axioms sum_gcd_function_eq_moebius_sum
+#print axioms sum_mul_mod_eq_gcd_sum
+#print axioms sum_abs_residue_error_le
 #print axioms vaughan_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
