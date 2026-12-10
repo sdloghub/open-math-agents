@@ -662,6 +662,28 @@ theorem moebius_truncated_decomposition (U : ℕ) :
     _ = 2 * L + (M * Z) * M - 2 * ((M * Z) * L) := by ring
     _ = M := by rw [hMZ, one_mul, one_mul]; abel
 
+/-- The fivefold convolution identity underlying the Type I and Type II
+splits at the longer divisor cutoff. -/
+theorem moebius_fivefold_truncated_decomposition (U : ℕ) :
+    let M : ArithmeticFunction ℝ := μ
+    let Z : ArithmeticFunction ℝ := ζ
+    let L := truncateAt U M
+    M = 5 * L - 10 * L ^ 2 * Z + 10 * L ^ 3 * Z ^ 2 -
+      5 * L ^ 4 * Z ^ 3 + L ^ 5 * Z ^ 4 + (M - L) ^ 5 * Z ^ 4 := by
+  let M : ArithmeticFunction ℝ := μ
+  let Z : ArithmeticFunction ℝ := ζ
+  let L := truncateAt U M
+  change M = 5 * L - 10 * L ^ 2 * Z + 10 * L ^ 3 * Z ^ 2 -
+      5 * L ^ 4 * Z ^ 3 + L ^ 5 * Z ^ 4 + (M - L) ^ 5 * Z ^ 4
+  have hMZ : M * Z = 1 := coe_moebius_mul_coe_zeta
+  symm
+  calc
+    _ = (M * Z) ^ 4 * M + 5 * (1 - (M * Z) ^ 4) * L +
+        10 * ((M * Z) ^ 3 - 1) * (L ^ 2 * Z) +
+        10 * (1 - (M * Z) ^ 2) * (L ^ 3 * Z ^ 2) +
+        5 * ((M * Z) - 1) * (L ^ 4 * Z ^ 3) := by ring
+    _ = M := by simp [hMZ]
+
 /-- Beyond U*V the cross term between the two finite truncations vanishes.
 This leaves the log-Möbius term and two short convolutions in the
 coefficient to which Poisson summation is applied. -/
@@ -1914,6 +1936,7 @@ theorem oppermann_central_row_step {n x m : ℝ} (hn : 25 ≤ n)
 #print axioms oppermann_central_row_step
 #print axioms vaughan_decomposition
 #print axioms moebius_truncated_decomposition
+#print axioms moebius_fivefold_truncated_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
 #print axioms boxTransform_close_to_imaginary
