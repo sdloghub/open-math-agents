@@ -1468,6 +1468,108 @@ theorem balanced_triple_product_ge {a b c : ℝ} (ha : 1 / 5 ≤ a) (hb : 1 / 5 
   rw [hs] at hab
   exact hcurve.trans (mul_le_mul_of_nonneg_right hab (by linarith))
 
+/-- A fixed Poisson mode can be near a nonzero modulation only on a short
+interval of divisors. Here `r` is the mode number divided by the modulus. -/
+theorem poisson_mode_support_diameter {r β δ Y d₁ d₂ : ℝ}
+    (hβ : 0 < β) (hd₁ : 0 < d₁) (hd₂ : 0 < d₂)
+    (hY₁ : d₁ ≤ 2 * Y) (hY₂ : d₂ ≤ 2 * Y)
+    (h₁ : |r / d₁ - β| ≤ δ) (h₂ : |r / d₂ - β| ≤ δ) :
+    d₂ - d₁ ≤ 4 * Y * δ / β := by
+  have hδ : 0 ≤ δ := (abs_nonneg _).trans h₁
+  have hup : r ≤ (β + δ) * d₁ :=
+    (div_le_iff₀ hd₁).mp (by linarith [(abs_le.mp h₁).2])
+  have hlo : (β - δ) * d₂ ≤ r :=
+    (le_div_iff₀ hd₂).mp (by linarith [(abs_le.mp h₂).1])
+  rw [le_div_iff₀ hβ]
+  have hwidth : δ * (d₁ + d₂) ≤ δ * (4 * Y) :=
+    mul_le_mul_of_nonneg_left (by linarith) hδ
+  nlinarith [hlo.trans hup]
+
+/-- The increase in the number of Poisson modes is compensated by the
+decrease in their divisor support. -/
+theorem poisson_mode_count_mul_width_le {β δ : ℝ} (hβ : 0 < β) (hδ : 0 ≤ δ) :
+    (β + δ) * min 1 (δ / β) ≤ 2 * δ := by
+  by_cases h : β ≤ δ
+  · rw [min_eq_left ((le_div_iff₀ hβ).mpr (by simpa using h)), mul_one]
+    linarith
+  · rw [min_eq_right ((div_le_iff₀ hβ).mpr (by simpa using le_of_lt (lt_of_not_ge h)))]
+    calc
+      (β + δ) * (δ / β) ≤ (2 * β) * (δ / β) :=
+        mul_le_mul_of_nonneg_right (by linarith) (div_nonneg hδ hβ.le)
+      _ = 2 * δ := by field_simp
+
+/-- A finite geometric sum approximates the reciprocal phase on a divisor segment. -/
+theorem reciprocal_polynomial_error (k : ℕ) {d s : ℝ} (hd : 0 < d)
+    (hs : |s| ≤ d / 2) :
+    |1 / (d + s) - (∑ j ∈ Finset.range k, (-s / d) ^ j) / d| ≤
+      2 / d * (|s| / d) ^ k := by
+  have hhalf : d / 2 ≤ d + s := by linarith [(abs_le.mp hs).1]
+  have hpos : 0 < d + s := by linarith
+  have hscale : 1 - -s / d = (d + s) / d := by
+    field_simp [hd.ne']
+    ring
+  have hidentity :
+      1 / (d + s) - (∑ j ∈ Finset.range k, (-s / d) ^ j) / d =
+        (-s / d) ^ k / (d + s) := by
+    apply (mul_right_cancel₀ hpos.ne')
+    rw [sub_mul, div_mul_cancel₀ _ hpos.ne', div_mul_cancel₀ _ hpos.ne', div_mul_eq_mul_div,
+      mul_div_assoc, ← hscale, geom_sum_mul_neg]
+    ring
+  rw [hidentity, abs_div, abs_pow, abs_div, abs_neg, abs_of_pos hd, abs_of_pos hpos]
+  calc
+    _ ≤ (|s| / d) ^ k / (d / 2) := div_le_div_of_nonneg_left (by positivity) (by positivity) hhalf
+    _ = _ := by ring
+
+/-- Padding each resonant interval to a common minimum length costs at most
+one such length per mode. The total unpadded length is bounded separately. -/
+theorem poisson_padded_support_bound {β δ Y L : ℝ}
+    (hβ : 0 < β) (hδ : 0 ≤ δ) (hY : 0 ≤ Y) :
+    (β + δ) * (Y * min 1 (δ / β) + L) ≤ 2 * δ * Y + (β + δ) * L := by
+  rw [mul_add, mul_comm Y, ← mul_assoc]
+  exact add_le_add_left (mul_le_mul_of_nonneg_right (poisson_mode_count_mul_width_le hβ hδ) hY) _
+
+/-- The contributions from paired subsets cancel in the limit where the
+marked prime exponent vanishes. Only the boundary binomial layer survives. -/
+theorem weighted_midpoint_layer_cancel (m k : ℕ) (w : ℕ → ℝ) :
+    (∑ j ∈ Finset.range (k + 1), (-1 : ℝ) ^ j * (m.choose j : ℝ) * w j) -
+      (∑ j ∈ Finset.range k, (-1 : ℝ) ^ j * (m.choose j : ℝ) * w j) =
+      (-1 : ℝ) ^ k * (m.choose k : ℝ) * w k := by
+  rw [Finset.sum_range_succ]
+  ring
+
+/-- The semiprime and five-factor boundary coefficients cannot both be
+larger than minus six sevenths, for any endpoint value of the weight. -/
+theorem midpoint_weight_negative_boundary (w : ℝ) :
+    min (w - 1) (-6 * w) ≤ -(6 / 7 : ℝ) := by
+  by_cases h : w ≤ 1 / 7
+  · exact (min_le_left _ _).trans (by linarith)
+  · exact (min_le_right _ _).trans (by linarith [le_of_lt (lt_of_not_ge h)])
+
+/-- The periodized Poisson amplitude on real Heisenberg coordinates. -/
+noncomputable def poissonHeisenberg (W : ℝ → ℂ) (c p q r : ℝ) : ℂ :=
+  ∑' j : ℤ, W (c * (j - q)) *
+    Complex.exp (((r - j * p : ℝ) : ℂ) * (2 * Real.pi * Complex.I))
+
+/-- Right multiplication by an integer Heisenberg element preserves the
+periodized Poisson amplitude. -/
+theorem poissonHeisenberg_lattice_invariant (W : ℝ → ℂ) (c p q r : ℝ)
+    (a b h : ℤ) :
+    poissonHeisenberg W c (p + a) (q + b) (r + h + p * b) =
+      poissonHeisenberg W c p q r := by
+  unfold poissonHeisenberg
+  rw [← Equiv.tsum_eq (Equiv.addRight b)]
+  apply tsum_congr
+  intro j
+  change W (c * ((↑(j + b) : ℝ) - (q + b))) *
+      Complex.exp (((r + h + p * b - ↑(j + b) * (p + a) : ℝ) : ℂ) *
+        (2 * Real.pi * Complex.I)) = _
+  have harg : ((↑(j + b) : ℝ) - (q + b)) = (j : ℝ) - q := by push_cast; ring
+  have hphase :
+      r + h + p * b - (↑(j + b) : ℝ) * (p + a) =
+        r - j * p + (↑(h - (j + b) * a) : ℝ) := by push_cast; ring
+  rw [harg, hphase, Complex.ofReal_add, add_mul, Complex.exp_add,
+    Complex.ofReal_intCast, Complex.exp_int_mul_two_pi_mul_I, mul_one]
+
 #print axioms compact_grid_support
 #print axioms zeroCorrection_eq_criticalLine_sum
 #print axioms triangular_cutoff_cosine_nonneg
@@ -1501,6 +1603,13 @@ theorem balanced_triple_product_ge {a b c : ℝ} (ha : 1 / 5 ≤ a) (hb : 1 / 5 
 #print axioms abs_factor_count_tail_le
 #print axioms abs_log_weight_replacement_le
 #print axioms balanced_triple_product_ge
+#print axioms poisson_mode_support_diameter
+#print axioms poisson_mode_count_mul_width_le
+#print axioms reciprocal_polynomial_error
+#print axioms poisson_padded_support_bound
+#print axioms weighted_midpoint_layer_cancel
+#print axioms midpoint_weight_negative_boundary
+#print axioms poissonHeisenberg_lattice_invariant
 #print axioms vaughan_decomposition
 #print axioms typeII_coefficient_decomposition
 #print axioms boxTransform_eq_integral
