@@ -1816,6 +1816,27 @@ theorem poisson_horizontal_phase_sub_le (p q r s j : ℝ) :
   refine Real.norm_exp_I_mul_ofReal_sub_one_le.trans_eq ?_
   rw [Real.norm_eq_abs, abs_mul, abs_mul s, abs_of_nonneg (by positivity : 0 ≤ 2 * Real.pi)]
 
+/-- Testing the columns occupied in the short window preserves a fixed
+fraction of its incidence count if each long-window column has bounded count. -/
+theorem short_support_column_test {ι : Type*} (cols : Finset ι) (short long : ι → ℝ)
+    {scale cap : ℝ} (hscale : 0 ≤ scale) (hcap : 0 ≤ cap)
+    (hshort : ∀ j ∈ cols, short j = 0 ∨ 1 ≤ short j)
+    (hlong : ∀ j ∈ cols, long j ≤ cap) :
+    (1 - scale * cap) * (∑ j ∈ cols, short j) ≤
+      ∑ j ∈ cols.filter (fun j => 0 < short j), (short j - scale * long j) := by
+  rw [Finset.mul_sum, Finset.sum_filter]
+  apply Finset.sum_le_sum
+  intro j hj
+  rcases hshort j hj with h | h
+  · simp [h]
+  · rw [if_pos (zero_lt_one.trans_le h)]
+    have hbound : long j ≤ cap * short j :=
+      (hlong j hj).trans (by simpa using mul_le_mul_of_nonneg_left h hcap)
+    calc
+      _ = short j - scale * (cap * short j) := by ring
+      _ ≤ short j - scale * long j :=
+        sub_le_sub_left (mul_le_mul_of_nonneg_left hbound hscale) _
+
 /-- A selected entry in each row survives averaging additive-character
 product tests. This detects sparse diagonals in short-interval matrices. -/
 theorem exists_character_test_of_selected_entries {ι : Type*} {N : ℕ} [NeZero N]
@@ -1933,6 +1954,7 @@ theorem oppermann_central_row_step {n x m : ℝ} (hn : 25 ≤ n)
 #print axioms poissonHeisenberg_lattice_invariant
 #print axioms poisson_horizontal_phase_sub_le
 #print axioms exists_character_test_of_selected_entries
+#print axioms short_support_column_test
 #print axioms oppermann_central_row_step
 #print axioms vaughan_decomposition
 #print axioms moebius_truncated_decomposition
