@@ -1904,6 +1904,82 @@ theorem poisson_horizontal_phase_sub_le (p q r s j : ℝ) :
   refine Real.norm_exp_I_mul_ofReal_sub_one_le.trans_eq ?_
   rw [Real.norm_eq_abs, abs_mul, abs_mul s, abs_of_nonneg (by positivity : 0 ≤ 2 * Real.pi)]
 
+/-- A polynomial divisor cutoff vanishes identically beyond its degree,
+even when all prime logarithms are distinct. -/
+theorem subset_polynomial_degree_cutoff {ι : Type*} (s : Finset ι) (a : ι → ℝ)
+    (P : Polynomial ℝ) (hd : P.natDegree < s.card) :
+    ∑ u ∈ s.powerset, (-1 : ℝ) ^ u.card * P.eval (∑ i ∈ u, a i) = 0 := by
+  classical
+  induction s using Finset.induction_on generalizing P with
+  | empty => simp at hd
+  | @insert j s hj ih =>
+    by_cases hp : P = 0
+    · simp [hp]
+    let D := P - Polynomial.taylor (a j) P
+    have heq : (∑ u ∈ (insert j s).powerset,
+        (-1 : ℝ) ^ u.card * P.eval (∑ i ∈ u, a i)) =
+        ∑ u ∈ s.powerset, (-1 : ℝ) ^ u.card * D.eval (∑ i ∈ u, a i) := by
+      rw [Finset.sum_powerset_insert hj, ← Finset.sum_add_distrib]
+      apply Finset.sum_congr rfl
+      intro u hu
+      have hju := Finset.notMem_mono (Finset.mem_powerset.mp hu) hj
+      simp only [D, Polynomial.eval_sub, Polynomial.taylor_eval, Finset.sum_insert hju,
+        Finset.card_insert_of_notMem hju, pow_succ, add_comm (a j)]
+      ring
+    rw [heq]
+    by_cases hD : D = 0
+    · simp [hD]
+    have hlt : D.degree < P.degree := Polynomial.degree_sub_lt_left
+      (Polynomial.degree_taylor _ _).symm hp (by rw [Polynomial.leadingCoeff_taylor])
+    rw [Polynomial.degree_eq_natDegree hD, Polynomial.degree_eq_natDegree hp] at hlt
+    have hnat : D.natDegree < P.natDegree := by exact_mod_cast hlt
+    rw [Finset.card_insert_of_notMem hj] at hd
+    exact ih D (by omega)
+
+/-- The Fourier transform of a squarefree divisor difference gains one
+small factor for each prime with small normalized logarithm. -/
+theorem subset_phase_product_bound {ι : Type*} (s : Finset ι) (phase : ι → ℝ) :
+    ‖∑ u ∈ s.powerset, ∏ i ∈ u, -Complex.exp (Complex.I * (phase i : ℂ))‖ ≤
+      ∏ i ∈ s, min 2 |phase i| := by
+  rw [← Finset.prod_one_add, Complex.norm_prod]
+  apply Finset.prod_le_prod (fun _ _ => norm_nonneg _)
+  intro i _
+  rw [← sub_eq_add_neg, norm_sub_rev]
+  apply le_min
+  · simpa [one_add_one_eq_two] using norm_sub_le (Complex.exp (Complex.I * (phase i : ℂ))) 1
+  · exact Real.norm_exp_I_mul_ofReal_sub_one_le
+
+/-- Cauchy on the row and block index leaves correlations only between
+two column indices in the same block. -/
+theorem short_block_correlation_bound {ι κ : Type*} (rows : Finset ι)
+    (cols : ι → Finset κ) (a : ι → ℂ) (z : ι → κ → ℂ) :
+    ‖∑ i ∈ rows, a i * ∑ j ∈ cols i, z i j‖ ^ 2 ≤
+      (∑ i ∈ rows, ‖a i‖ ^ 2) *
+        ∑ i ∈ rows, ∑ j ∈ cols i, ∑ k ∈ cols i,
+          (z i j * (starRingEnd ℂ) (z i k)).re := by
+  have hexp (i : ι) : ‖∑ j ∈ cols i, z i j‖ ^ 2 =
+      ∑ j ∈ cols i, ∑ k ∈ cols i, (z i j * (starRingEnd ℂ) (z i k)).re := by
+    have h := congrArg Complex.re (Complex.mul_conj' (∑ j ∈ cols i, z i j))
+    rw [← Complex.ofReal_pow, Complex.ofReal_re] at h
+    simpa [map_sum, Finset.sum_mul, Finset.mul_sum, Complex.re_sum, mul_comm] using h.symm
+  simp_rw [← hexp]
+  refine le_trans (pow_le_pow_left₀ (norm_nonneg _) (norm_sum_le _ _) 2) ?_
+  simp_rw [norm_mul]
+  exact Finset.sum_mul_sq_le_sq_mul_sq _ _ _
+
+/-- Absolute exponents for Type I, the within-block diagonal, and the
+two terms of the second derivative test after averaging the shifts. -/
+theorem short_block_exponent_margins {p v : ℝ} (hp : p ≤ 1.114) (hv : v ≤ 0.540) :
+    p + 1.0001 * (13/84) - 0.540/2 + 0.0002 < 0.9999 ∧
+    p - 0.229/2 + 0.0002 < 0.9999 ∧
+    p + (1.0001+0.229-v)/4 - (p-v)/2 + 0.0002 < 0.9999 ∧
+    p - (0.8858+0.229-v)/4 + 0.0002 < 0.9999 := by
+  constructor
+  · linarith
+  constructor
+  · linarith
+  constructor <;> linarith
+
 /-- A single test set witnessing a lower bound for each cutoff also
 witnesses that bound for the positive part of every convex mixture. -/
 theorem common_cutoff_witness {ι κ : Type*} (windows : Finset ι) (points test : Finset κ)
@@ -2064,6 +2140,10 @@ theorem oppermann_central_row_step {n x m : ℝ} (hn : 25 ≤ n)
 #print axioms poissonHeisenberg_lattice_invariant
 #print axioms poisson_horizontal_phase_sub_le
 #print axioms exists_character_test_of_selected_entries
+#print axioms subset_polynomial_degree_cutoff
+#print axioms subset_phase_product_bound
+#print axioms short_block_correlation_bound
+#print axioms short_block_exponent_margins
 #print axioms common_cutoff_witness
 #print axioms short_support_column_test
 #print axioms oppermann_central_row_step
