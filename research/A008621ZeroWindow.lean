@@ -1904,6 +1904,25 @@ theorem poisson_horizontal_phase_sub_le (p q r s j : ℝ) :
   refine Real.norm_exp_I_mul_ofReal_sub_one_le.trans_eq ?_
   rw [Real.norm_eq_abs, abs_mul, abs_mul s, abs_of_nonneg (by positivity : 0 ≤ 2 * Real.pi)]
 
+/-- A pointwise proxy larger than its absolute transfer error must carry
+more than half the total target mass on every nonempty block of intervals. -/
+theorem half_mass_of_proxy_dominates_error {ι : Type*} {s : Finset ι} (hs : s.Nonempty)
+    (target proxy : ι → ℝ) (h : ∀ i ∈ s, |target i - proxy i| < proxy i) :
+    (∑ i ∈ s, target i) < 2 * ∑ i ∈ s, proxy i := by
+  rw [Finset.mul_sum]
+  apply Finset.sum_lt_sum_of_nonempty hs
+  intro i hi
+  linarith [le_abs_self (target i - proxy i), h i hi]
+
+/-- Rational arithmetic for the normalized degree-five mean once the
+three- and five-prime simplex integrals have been evaluated. -/
+theorem degree_five_mean_constant :
+    let s : ℝ := 47/50
+    let F := fun x : ℝ => x - x^3/24 + x^5/1280
+    let Z := F (3-s) - F (-s)
+    ((2/3) * (1/4 - 3/64 * ((1-s)^2 + 1/6)) - (1/90)*(3/32)) / Z =
+      769460000 / 12627385029 := by norm_num
+
 /-- A polynomial divisor cutoff vanishes identically beyond its degree,
 even when all prime logarithms are distinct. -/
 theorem subset_polynomial_degree_cutoff {ι : Type*} (s : Finset ι) (a : ι → ℝ)
@@ -2140,6 +2159,8 @@ theorem oppermann_central_row_step {n x m : ℝ} (hn : 25 ≤ n)
 #print axioms poissonHeisenberg_lattice_invariant
 #print axioms poisson_horizontal_phase_sub_le
 #print axioms exists_character_test_of_selected_entries
+#print axioms half_mass_of_proxy_dominates_error
+#print axioms degree_five_mean_constant
 #print axioms subset_polynomial_degree_cutoff
 #print axioms subset_phase_product_bound
 #print axioms short_block_correlation_bound
