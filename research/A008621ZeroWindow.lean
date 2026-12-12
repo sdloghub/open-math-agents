@@ -1471,6 +1471,47 @@ theorem weighted_sieve_truncation_moment {r w : ℕ} (hr : r ≤ w) (k : ℕ) :
           (abs_nonneg _) (by positivity)
       _ = _ := by rw [← mul_pow, ← mul_pow]; norm_num
 
+/-- Telescoping keeps every block after the current index exact. In
+particular a failed exact sieve in the suffix kills this summand. -/
+theorem ordered_sieve_block_difference (L : ℕ) (T E : ℕ → ℤ) :
+    (∏ i ∈ range L, T i) - (∏ i ∈ range L, E i) =
+      ∑ j ∈ range L, (T j - E j) *
+        ∏ i ∈ (range L).erase j, (if i < j then T i else E i) := by
+  let w (j i : ℕ) := if i < j then T i else E i
+  let h (j : ℕ) := ∏ i ∈ range L, w j i
+  have hL : h L = ∏ i ∈ range L, T i := by
+    apply prod_congr rfl
+    intro i hi
+    simp [w, mem_range.mp hi]
+  have h0 : h 0 = ∏ i ∈ range L, E i := by simp [h, w]
+  rw [← hL, ← h0, ← sum_range_sub h L]
+  apply sum_congr rfl
+  intro j hj
+  have hrest : (∏ i ∈ (range L).erase j, w (j + 1) i) =
+      ∏ i ∈ (range L).erase j, w j i := by
+    apply prod_congr rfl
+    intro i hi
+    have hij := (mem_erase.mp hi).1
+    have hiff : i < j + 1 ↔ i < j := by omega
+    simp only [w, hiff]
+  change (∏ i ∈ range L, w (j + 1) i) - (∏ i ∈ range L, w j i) = _
+  rw [← mul_prod_erase _ (w (j + 1)) hj, ← mul_prod_erase _ (w j) hj, hrest, ← sub_mul]
+  simp [w]
+
+/-- Amplifying the truncation error charges the amplification only to
+the prime divisors in this block. The amplifier can be arbitrarily large. -/
+theorem amplified_sieve_block_error (r k : ℕ) {a : ℤ} (ha : 1 ≤ a) :
+    a ^ k * |(∑ j ∈ range (k + 1), (-1 : ℤ) ^ j * r.choose j) -
+      (if r = 0 then 1 else 0)| ≤ (a * 2) ^ r := by
+  have herr := truncated_inclusion_exclusion_error r k
+  by_cases h : r < k + 1
+  · rw [Nat.choose_eq_zero_of_lt h, Nat.cast_zero] at herr
+    rw [le_antisymm herr (abs_nonneg _), mul_zero]
+    exact pow_nonneg (by linarith) _
+  · rw [mul_pow]
+    apply mul_le_mul (pow_le_pow_right₀ ha (by omega : k ≤ r)) _ (abs_nonneg _) (pow_nonneg (by omega) _)
+    exact herr.trans (by exact_mod_cast Nat.choose_le_two_pow r (k + 1))
+
 /-- The high-degree tail in Boolean Möbius inversion.  A bounded test of
 the set of small prime factors has coefficients bounded by `2 ^ u.card`. -/
 theorem abs_subset_transform_tail {ι : Type*} (s : Finset ι) (k : ℕ)
@@ -1984,6 +2025,8 @@ theorem oppermann_central_row_step {n x m : ℝ} (hn : 25 ≤ n)
 #print axioms truncated_inclusion_exclusion_error
 #print axioms truncated_prime_factor_sieve_error
 #print axioms weighted_sieve_truncation_moment
+#print axioms ordered_sieve_block_difference
+#print axioms amplified_sieve_block_error
 #print axioms abs_subset_transform_tail
 #print axioms rational_log_ratio_lower
 #print axioms sum_gcd_weight_eq_totient_sum
