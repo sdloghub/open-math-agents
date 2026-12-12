@@ -1904,6 +1904,24 @@ theorem poisson_horizontal_phase_sub_le (p q r s j : ℝ) :
   refine Real.norm_exp_I_mul_ofReal_sub_one_le.trans_eq ?_
   rw [Real.norm_eq_abs, abs_mul, abs_mul s, abs_of_nonneg (by positivity : 0 ≤ 2 * Real.pi)]
 
+/-- A single test set witnessing a lower bound for each cutoff also
+witnesses that bound for the positive part of every convex mixture. -/
+theorem common_cutoff_witness {ι κ : Type*} (windows : Finset ι) (points test : Finset κ)
+    (ht : test ⊆ points) (w : ι → ℝ) (v : ι → κ → ℝ) {c : ℝ}
+    (hw : ∀ i ∈ windows, 0 ≤ w i) (hs : ∑ i ∈ windows, w i = 1)
+    (h : ∀ i ∈ windows, c ≤ ∑ t ∈ test, v i t) :
+    c ≤ ∑ t ∈ points, max (∑ i ∈ windows, w i * v i t) 0 := by
+  calc
+    c = ∑ i ∈ windows, w i * c := by rw [← Finset.sum_mul, hs, one_mul]
+    _ ≤ ∑ i ∈ windows, w i * ∑ t ∈ test, v i t :=
+      Finset.sum_le_sum fun i hi => mul_le_mul_of_nonneg_left (h i hi) (hw i hi)
+    _ = ∑ t ∈ test, ∑ i ∈ windows, w i * v i t := by
+      simp_rw [Finset.mul_sum]
+      exact Finset.sum_comm
+    _ ≤ ∑ t ∈ test, max (∑ i ∈ windows, w i * v i t) 0 :=
+      Finset.sum_le_sum fun _ _ => le_max_left _ _
+    _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg ht (fun _ _ _ => le_max_right _ _)
+
 /-- Testing the columns occupied in the short window preserves a fixed
 fraction of its incidence count if each long-window column has bounded count. -/
 theorem short_support_column_test {ι : Type*} (cols : Finset ι) (short long : ι → ℝ)
@@ -2046,6 +2064,7 @@ theorem oppermann_central_row_step {n x m : ℝ} (hn : 25 ≤ n)
 #print axioms poissonHeisenberg_lattice_invariant
 #print axioms poisson_horizontal_phase_sub_le
 #print axioms exists_character_test_of_selected_entries
+#print axioms common_cutoff_witness
 #print axioms short_support_column_test
 #print axioms oppermann_central_row_step
 #print axioms vaughan_decomposition
