@@ -1448,6 +1448,53 @@ theorem truncated_prime_factor_sieve_error (t k z : ℕ) :
   simpa only [Finset.card_powersetCard, Finset.card_eq_zero] using
     truncated_inclusion_exclusion_error (t.primeFactors.filter (· ≤ z)).card k
 
+/-- After weighting by the divisor count of a squarefree integer with
+`w` prime factors, the sieve truncation error is at most `8^w / 2^k`.
+The sieve may use any subset of its prime factors. -/
+theorem weighted_sieve_truncation_moment {r w : ℕ} (hr : r ≤ w) (k : ℕ) :
+    (2 : ℤ) ^ k * 2 ^ w *
+      |(∑ j ∈ Finset.range (k + 1), ((-1 : ℤ) ^ j * r.choose j)) -
+        (if r = 0 then 1 else 0)| ≤ 8 ^ w := by
+  have herr := truncated_inclusion_exclusion_error r k
+  by_cases hk : r < k + 1
+  · rw [Nat.choose_eq_zero_of_lt hk, Nat.cast_zero] at herr
+    rw [le_antisymm herr (abs_nonneg _), mul_zero]
+    positivity
+  · have hk' : k ≤ w := by omega
+    have hcount : (r.choose (k + 1) : ℤ) ≤ (2 : ℤ) ^ w := by
+      exact_mod_cast (Nat.choose_le_two_pow r (k + 1)).trans
+        (Nat.pow_le_pow_right (by decide : 0 < 2) hr)
+    have hp : (2 : ℤ) ^ k ≤ 2 ^ w := pow_le_pow_right₀ (by norm_num) hk'
+    calc
+      _ ≤ ((2 : ℤ) ^ w * 2 ^ w) * 2 ^ w :=
+        mul_le_mul (mul_le_mul_of_nonneg_right hp (by positivity)) (herr.trans hcount)
+          (abs_nonneg _) (by positivity)
+      _ = _ := by rw [← mul_pow, ← mul_pow]; norm_num
+
+/-- The high-degree tail in Boolean Möbius inversion.  A bounded test of
+the set of small prime factors has coefficients bounded by `2 ^ u.card`. -/
+theorem abs_subset_transform_tail {ι : Type*} (s : Finset ι) (k : ℕ)
+    (c : Finset ι → ℝ) (hc : ∀ u ∈ s.powerset, |c u| ≤ 2 ^ u.card) :
+    (2 : ℝ) ^ k * |∑ u ∈ s.powerset.filter (fun u => k < u.card), c u| ≤ 5 ^ s.card := by
+  classical
+  have hsum := Finset.prod_one_add (f := fun _ : ι => (4 : ℝ)) s
+  norm_num only [Finset.prod_const] at hsum
+  rw [hsum]
+  calc
+    _ ≤ (2 : ℝ) ^ k * ∑ u ∈ s.powerset.filter (fun u => k < u.card), |c u| :=
+      mul_le_mul_of_nonneg_left (Finset.abs_sum_le_sum_abs _ _) (by positivity)
+    _ ≤ ∑ u ∈ s.powerset.filter (fun u => k < u.card), (4 : ℝ) ^ u.card := by
+      rw [Finset.mul_sum]
+      apply Finset.sum_le_sum
+      intro u hu
+      obtain ⟨hus, hku⟩ := Finset.mem_filter.mp hu
+      have hp : (2 : ℝ) ^ k ≤ 2 ^ u.card := pow_le_pow_right₀ (by norm_num) hku.le
+      calc
+        _ ≤ (2 : ℝ) ^ u.card * 2 ^ u.card :=
+          mul_le_mul hp (hc u hus) (abs_nonneg _) (by positivity)
+        _ = _ := by rw [← mul_pow]; norm_num
+    _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) (by intros; positivity)
+
 /-- A rational lower bound for the log masses used in the prime-factor
 regions. The first term of the odd log series already suffices. -/
 theorem rational_log_ratio_lower {a b : ℝ} (ha : 0 < a) (hab : a ≤ b) :
@@ -1936,6 +1983,8 @@ theorem oppermann_central_row_step {n x m : ℝ} (hn : 25 ≤ n)
 #print axioms upper_moebius_eq_short_cofactor
 #print axioms truncated_inclusion_exclusion_error
 #print axioms truncated_prime_factor_sieve_error
+#print axioms weighted_sieve_truncation_moment
+#print axioms abs_subset_transform_tail
 #print axioms rational_log_ratio_lower
 #print axioms sum_gcd_weight_eq_totient_sum
 #print axioms sum_gcd_function_eq_moebius_sum
