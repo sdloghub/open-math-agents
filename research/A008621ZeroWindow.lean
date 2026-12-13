@@ -1,3 +1,4 @@
+import Mathlib.Combinatorics.Enumerative.Stirling
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -1904,6 +1905,44 @@ theorem poisson_horizontal_phase_sub_le (p q r s j : ℝ) :
   refine Real.norm_exp_I_mul_ofReal_sub_one_le.trans_eq ?_
   rw [Real.norm_eq_abs, abs_mul, abs_mul s, abs_of_nonneg (by positivity : 0 ≤ 2 * Real.pi)]
 
+/-- The generating polynomial counts cycles in the factor-count expansion. -/
+noncomputable def cycleMoment (j : ℕ) (x : ℝ) : ℝ :=
+  ∑ r ∈ range (j + 1), (Nat.stirlingFirst j r : ℝ) * x ^ r
+
+theorem cycleMoment_succ (j : ℕ) (x : ℝ) :
+    cycleMoment (j + 1) x = (j + x) * cycleMoment j x := by
+  have h : (∑ r ∈ range (j + 1), (Nat.stirlingFirst j (r + 1) : ℝ) * x ^ (r + 1)) =
+      cycleMoment j x - (Nat.stirlingFirst j 0 : ℝ) := by
+    have he := Finset.sum_range_succ' (fun r => (Nat.stirlingFirst j r : ℝ) * x ^ r) (j + 1)
+    rw [Finset.sum_range_succ, Nat.stirlingFirst_eq_zero_of_lt (Nat.lt_succ_self j)] at he
+    simp only [Nat.cast_zero, zero_mul, add_zero, pow_zero, mul_one] at he
+    exact eq_sub_of_add_eq he.symm
+  have hz : (j : ℝ) * Nat.stirlingFirst j 0 = 0 := by cases j <;> simp
+  unfold cycleMoment at h ⊢
+  rw [Finset.sum_range_succ']
+  simp only [Nat.stirlingFirst_succ_zero, Nat.cast_zero, zero_mul, add_zero,
+    Nat.stirlingFirst_succ_succ, Nat.cast_add, Nat.cast_mul, add_mul,
+    Finset.sum_add_distrib, mul_assoc, ← Finset.mul_sum]
+  rw [h]
+  simp_rw [pow_succ, ← mul_assoc, ← Finset.sum_mul]
+  linear_combination -hz
+
+/-- Removing the single-cycle contribution after projection onto odd
+cycle counts gives the numerator of the degree-j monomial mean. -/
+theorem odd_composite_cycle_moment (k : ℕ) :
+    (cycleMoment (k + 2) 1 - cycleMoment (k + 2) (-1)) / 2 -
+      Nat.stirlingFirst (k + 2) 1 =
+      ((k + 2).factorial : ℝ) / 2 - (k + 1).factorial := by
+  have hpos (j : ℕ) : cycleMoment j 1 = j.factorial := by
+    induction j with
+    | zero => simp [cycleMoment]
+    | succ j ih => rw [cycleMoment_succ, ih, Nat.factorial_succ]; push_cast; ring
+  have hneg : cycleMoment (k + 2) (-1) = 0 := by
+    induction k with
+    | zero => rw [cycleMoment_succ]; norm_num
+    | succ k ih => rw [cycleMoment_succ, ih, mul_zero]
+  rw [hpos, hneg, sub_zero, Nat.stirlingFirst_one_right]
+
 /-- A pointwise proxy larger than its absolute transfer error must carry
 more than half the total target mass on every nonempty block of intervals. -/
 theorem half_mass_of_proxy_dominates_error {ι : Type*} {s : Finset ι} (hs : s.Nonempty)
@@ -2159,6 +2198,7 @@ theorem oppermann_central_row_step {n x m : ℝ} (hn : 25 ≤ n)
 #print axioms poissonHeisenberg_lattice_invariant
 #print axioms poisson_horizontal_phase_sub_le
 #print axioms exists_character_test_of_selected_entries
+#print axioms odd_composite_cycle_moment
 #print axioms half_mass_of_proxy_dominates_error
 #print axioms degree_five_mean_constant
 #print axioms subset_polynomial_degree_cutoff
