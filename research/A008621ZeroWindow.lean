@@ -887,6 +887,70 @@ theorem moebius_divisor_pairing {p m : ℕ} (hp : p.Prime) (hpm : ¬ p ∣ m)
     moebius_apply_prime hp, Int.cast_mul, Int.cast_neg, Int.cast_one]
   ring
 
+/-- Complementation within an even squarefree cofactor reduces a symmetric
+cutoff to the divisors containing the marked prime. -/
+theorem symmetric_marked_divisor_sum {p m : ℕ} (hp : p.Prime)
+    (hpm : ¬ p ∣ m) (hm : Squarefree m) (hm1 : m ≠ 1) (he : μ m = 1)
+    (w : ℕ → ℝ) (hs : ∀ d ∈ m.divisors, w (m / d) = 1 - w (p * d)) :
+    -(∑ d ∈ (p*m).divisors, (μ d : ℝ) * w d) =
+      2 * ∑ d ∈ m.divisors, (μ d : ℝ) * w (p*d) := by
+  have hz : (∑ d ∈ m.divisors, (μ d : ℝ)) = 0 := by
+    rw [← Int.cast_sum, ← coe_mul_zeta_apply, moebius_mul_coe_zeta]
+    simp [hm1]
+  have hw : (∑ d ∈ m.divisors, (μ d : ℝ) * w d) =
+      ∑ d ∈ m.divisors, (μ d : ℝ) * (1 - w (p*d)) := by
+    rw [← Nat.sum_div_divisors m (fun d => (μ d : ℝ) * w d)]
+    apply Finset.sum_congr rfl
+    intro d hd
+    have hdm := (Nat.mem_divisors.mp hd).1
+    have hprod := Nat.mul_div_cancel' hdm
+    have hsq : Squarefree (d * (m / d)) := hprod.symm ▸ hm
+    have hu : μ d * μ (m / d) = 1 := by
+      rw [← isMultiplicative_moebius.map_mul_of_coprime (Nat.coprime_of_squarefree_mul hsq),
+        hprod, he]
+    have hdd : μ d * μ d = 1 := by
+      simpa [pow_two] using moebius_sq_eq_one_of_squarefree (hm.squarefree_of_dvd hdm)
+    have heq : μ (m / d) = μ d := by
+      calc
+        _ = (μ d * μ d) * μ (m / d) := by rw [hdd, one_mul]
+        _ = μ d := by rw [mul_assoc, hu, mul_one]
+    rw [heq, hs d hd]
+  simp only [mul_sub, mul_one, Finset.sum_sub_distrib, hz] at hw
+  rw [moebius_divisor_pairing hp hpm]
+  simp only [mul_sub, Finset.sum_sub_distrib, hw]
+  ring
+
+/-- The two-step difference of the positive part is nonnegative. -/
+theorem two_small_prime_ramp {x a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
+    0 ≤ max x 0 - max (x-a) 0 - max (x-b) 0 + max (x-a-b) 0 := by
+  simp only [max_def]
+  split_ifs <;> linarith
+
+set_option maxHeartbeats 800000 in
+/-- With three active primes the signed contribution is
+a piecewise linear function of their logarithms. -/
+theorem three_small_prime_ramp {x a b c : ℝ}
+    (ha : 0 ≤ a) (hab : a ≤ b) (hbc : b ≤ c) (hc : c ≤ x) :
+    x - (x-a) - (x-b) - (x-c) + max (x-a-b) 0 + max (x-a-c) 0 +
+      max (x-b-c) 0 - max (x-a-b-c) 0 =
+      max (a+b+c-2*x) 0 - max 0 (min (a+b+c-x) (min a (min (x-c) (2*x-a-b-c)))) := by
+  simp only [max_def, min_def]
+  split_ifs <;> linarith
+
+/-- If a fifth-order contribution in the outer band is negative, the
+second-largest exponent q lies strictly between p - 1/10 and 9/20. -/
+theorem five_factor_negative_band {p q a b c x : ℝ}
+    (hx : x = 11/20 - p) (ht : p + q + a + b + c = 1)
+    (hneg : max (a+b+c-2*x) 0 - max 0 (min (a+b+c-x)
+      (min a (min (x-c) (2*x-a-b-c)))) < 0) :
+    p - 1/10 < q ∧ q < 9/20 := by
+  have hpos : 0 < min (a+b+c-x) (min a (min (x-c) (2*x-a-b-c))) := by
+    by_contra! h
+    rw [max_eq_left h] at hneg
+    linarith [le_max_right (a+b+c-2*x) 0]
+  simp only [lt_min_iff] at hpos
+  constructor <;> linarith [hpos.1, hpos.2.2.2]
+
 /-- On a fixed coprime divisor slice, the upper Möbius sum depends only on
 cofactor divisors that cross the cutoff when multiplied by the full slice divisor. -/
 theorem upper_moebius_divisor_slice {a m : ℕ} (ha : a ≠ 1) (ham : a.Coprime m) (K : ℕ) :
@@ -2252,6 +2316,10 @@ theorem oppermann_central_row_step {n x m : ℝ} (hn : 25 ≤ n)
 #print axioms moebius_sum_of_single_prime_factors
 #print axioms moebius_typeII_sign_of_squarefree
 #print axioms moebius_divisor_pairing
+#print axioms symmetric_marked_divisor_sum
+#print axioms two_small_prime_ramp
+#print axioms three_small_prime_ramp
+#print axioms five_factor_negative_band
 #print axioms cofactor_window_iff
 #print axioms moebius_cofactor_boundary
 #print axioms moebius_complementary_boundary
