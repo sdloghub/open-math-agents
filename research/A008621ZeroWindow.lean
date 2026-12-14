@@ -2105,6 +2105,36 @@ theorem symmetric_triple_cutoff (G : ℝ → ℝ)
     show a+c = 2-b by linarith, hsym c, hsym a, hsym b]
   linarith [hG a, hG b, hG c]
 
+/-- A symmetric mixture of centered uniform profiles of half-width at
+most 1/10 retains the balanced bounds and the unbalanced sign. -/
+theorem concentrated_triple_profile (f : ℝ → ℝ) (hm : Monotone f)
+    (ho : ∀ x, f (-x) = -f x) (hu : ∀ x, 1/10 ≤ x → f x = 1)
+    (hd : ∀ x, 0 ≤ x → tripleClip x ≤ f x)
+    {a b c : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) (hbc : b ≤ c)
+    (hs : a + b + c = 2) :
+    let v := f (1-a) + f (1-b) + f (1-c) - 1
+    0 ≤ v ∧ (c ≤ 1 → 4*a*b*c ≤ v) ∧
+    (c ≤ 9/10 → 27/4*a*b*c ≤ v) ∧ (11/10 ≤ c → v = 0) := by
+  dsimp only
+  have hdom (hc : c ≤ 1) :
+      tripleClip (1-a) + tripleClip (1-b) + tripleClip (1-c) - 1 ≤
+        f (1-a) + f (1-b) + f (1-c) - 1 := by
+    linarith [hd (1-a) (by linarith), hd (1-b) (by linarith), hd (1-c) (by linarith)]
+  have hbal (hc : c ≤ 1) := (balanced_triple_clip_lower ha hab hbc hc hs).trans (hdom hc)
+  have hleft := hu (1-a) (by linarith)
+  have hright : f (1-c) = -f (c-1) := by rw [← ho, neg_sub]
+  refine ⟨?_, hbal, ?_, ?_⟩
+  · rcases le_total c 1 with hc | hc
+    · have hb : 0 ≤ b := by linarith
+      have hc' : 0 ≤ c := by linarith
+      exact le_trans (by positivity) (hbal hc)
+    · linarith [hm (show c-1 ≤ 1-b by linarith)]
+  · intro hc
+    linarith [inner_triple_clip_lower hab hbc hc hs, hdom (by linarith)]
+  · intro hc
+    rw [hleft, hright, hu (1-b) (by linarith), hu (c-1) (by linarith)]
+    norm_num
+
 /-- A sufficient set of local budgets for the symmetric divisor cutoff.
 The higher odd layers enter through their signed sum. -/
 theorem triple_clip_local_budget {n balanced inner triples higher err target : ℝ}
@@ -2419,6 +2449,7 @@ theorem oppermann_central_row_step {n x m : ℝ} (hn : 25 ≤ n)
 #print axioms unbalanced_triple_clip
 #print axioms inner_triple_clip_lower
 #print axioms symmetric_triple_cutoff
+#print axioms concentrated_triple_profile
 #print axioms triple_clip_local_budget
 #print axioms odd_composite_cycle_moment
 #print axioms half_mass_of_proxy_dominates_error
