@@ -1905,6 +1905,103 @@ theorem poisson_horizontal_phase_sub_le (p q r s j : ℝ) :
   refine Real.norm_exp_I_mul_ofReal_sub_one_le.trans_eq ?_
   rw [Real.norm_eq_abs, abs_mul, abs_mul s, abs_of_nonneg (by positivity : 0 ≤ 2 * Real.pi)]
 
+/-- For the uniform logarithmic cutoff of half-width 1/10, pairing
+complementary divisors gives this clipped linear function. -/
+noncomputable def tripleClip (d : ℝ) : ℝ := max (-1) (min 1 (10 * d))
+
+private theorem tripleClip_pos_side {d : ℝ} (hd : 0 ≤ d) :
+    tripleClip d = min 1 (10 * d) := by
+  unfold tripleClip
+  exact max_eq_right (le_min (by norm_num) (by linarith))
+
+/-- On balanced triples, the averaged divisor coefficient dominates
+8/3 times the calibrated cubic coefficient. Inputs are sorted. -/
+theorem balanced_triple_clip_lower {a b c : ℝ}
+    (ha : 0 ≤ a) (hab : a ≤ b) (hbc : b ≤ c) (hc : c ≤ 1)
+    (hs : a + b + c = 2) :
+    4 * a * b * c ≤ tripleClip (1-a) + tripleClip (1-b) + tripleClip (1-c) - 1 := by
+  rw [tripleClip_pos_side (by linarith : 0 ≤ 1-a),
+    tripleClip_pos_side (by linarith : 0 ≤ 1-b),
+    tripleClip_pos_side (by linarith : 0 ≤ 1-c), min_eq_left (by linarith : 1 ≤ 10*(1-a))]
+  have hc0 : 0 ≤ c := by linarith
+  have hprod : 4*a*b*c ≤ (2-c)^2*c := by
+    rw [show 2-c = a+b by linarith]
+    nlinarith [mul_nonneg (sq_nonneg (a-b)) hc0]
+  have hlin : (2-c)^2*c ≤ 1+(1-c) := by
+    nlinarith [mul_nonneg (sq_nonneg (1-c)) (show 0 ≤ 2-c by linarith)]
+  by_cases hb : 1 ≤ 10*(1-b)
+  · rw [min_eq_left hb]
+    have hmin : 1-c ≤ min 1 (10*(1-c)) := le_min (by linarith) (by linarith)
+    linarith
+  · rw [min_eq_right (by linarith : 10*(1-b) ≤ 1),
+      min_eq_right (by linarith : 10*(1-c) ≤ 1)]
+    have hbw : b*c ≤ 1 := mul_le_one₀ (by linarith) (by linarith) hc
+    nlinarith [mul_le_mul_of_nonneg_left hbw ha]
+
+/-- An unbalanced triple has nonnegative coefficient. It vanishes when
+the largest normalized prime logarithm reaches 11/10. -/
+theorem unbalanced_triple_clip {a b c : ℝ}
+    (ha : 0 ≤ a) (hab : a ≤ b) (hc : 1 ≤ c) (hs : a + b + c = 2) :
+    0 ≤ tripleClip (1-a) + tripleClip (1-b) + tripleClip (1-c) - 1 ∧
+    (11/10 ≤ c → tripleClip (1-a) + tripleClip (1-b) + tripleClip (1-c) - 1 = 0) := by
+  rw [tripleClip_pos_side (by linarith : 0 ≤ 1-a),
+    tripleClip_pos_side (by linarith : 0 ≤ 1-b),
+    min_eq_left (by linarith : 1 ≤ 10*(1-a))]
+  unfold tripleClip
+  rw [min_eq_right (by linarith : 10*(1-c) ≤ 1)]
+  constructor
+  · have h := min_le_min_left (1 : ℝ) (show 10*(c-1) ≤ 10*(1-b) by linarith)
+    rcases le_total (10*(c-1)) 1 with he | he
+    · rw [min_eq_right he] at h
+      linarith [le_max_right (-1 : ℝ) (10*(1-c))]
+    · rw [min_eq_left he] at h
+      linarith [le_max_left (-1 : ℝ) (10*(1-c))]
+  · intro he
+    rw [min_eq_left (by linarith : 1 ≤ 10*(1-b)),
+      max_eq_left (by linarith : 10*(1-c) ≤ -1)]
+    norm_num
+
+/-- The uniform cutoff has constant coefficient two on the inner
+triangle. The factor 9/2 is sharp at the equal-exponent point. -/
+theorem inner_triple_clip_lower {a b c : ℝ}
+    (hab : a ≤ b) (hbc : b ≤ c) (hc : c ≤ 9/10)
+    (hs : a + b + c = 2) :
+    (9/2 : ℝ) * (3/2 * a*b*c) ≤
+      tripleClip (1-a) + tripleClip (1-b) + tripleClip (1-c) - 1 := by
+  have hone (x : ℝ) (hx : x ≤ 9/10) : tripleClip (1-x) = 1 := by
+    unfold tripleClip
+    rw [min_eq_left (by linarith : 1 ≤ 10*(1-x))]
+    norm_num
+  rw [hone a (by linarith), hone b (by linarith), hone c hc]
+  have hprod : 4*a*b*c ≤ (2-c)^2*c := by
+    rw [show 2-c = a+b by linarith]
+    nlinarith [mul_nonneg (sq_nonneg (a-b)) (show 0 ≤ c by linarith)]
+  have hmax : (2-c)^2*c ≤ 32/27 := by
+    nlinarith [mul_nonneg (sq_nonneg (c-2/3)) (show 0 ≤ 8/3-c by linarith)]
+  linarith
+
+/-- Pairing singleton and complementary pair terms for a symmetric
+tail function when the normalized prime logarithms sum to two. -/
+theorem symmetric_triple_cutoff (G : ℝ → ℝ)
+    (hG : ∀ x, 2 * G x = 1 + tripleClip (1-x))
+    (hsym : ∀ x, G (2-x) = 1 - G x)
+    {a b c : ℝ} (hs : a + b + c = 2) :
+    -1 + G a + G b + G c - G (a+b) - G (b+c) - G (a+c) =
+      tripleClip (1-a) + tripleClip (1-b) + tripleClip (1-c) - 1 := by
+  rw [show a+b = 2-c by linarith, show b+c = 2-a by linarith,
+    show a+c = 2-b by linarith, hsym c, hsym a, hsym b]
+  linarith [hG a, hG b, hG c]
+
+/-- A sufficient set of local budgets for the symmetric divisor cutoff.
+The higher odd layers enter through their signed sum. -/
+theorem triple_clip_local_budget {n balanced inner triples higher err target : ℝ}
+    (hb : n / 5 ≤ balanced) (hi : 2 * n / 25 ≤ inner)
+    (ht : 8/3 * balanced + 11/6 * inner ≤ triples)
+    (hh : -(13/20) * n ≤ higher) (he : |err| ≤ n / 100)
+    (hs : target = triples + higher + err) :
+    n / 50 ≤ target := by
+  linarith [(abs_le.mp he).1]
+
 /-- The generating polynomial counts cycles in the factor-count expansion. -/
 noncomputable def cycleMoment (j : ℕ) (x : ℝ) : ℝ :=
   ∑ r ∈ range (j + 1), (Nat.stirlingFirst j r : ℝ) * x ^ r
@@ -2198,6 +2295,11 @@ theorem oppermann_central_row_step {n x m : ℝ} (hn : 25 ≤ n)
 #print axioms poissonHeisenberg_lattice_invariant
 #print axioms poisson_horizontal_phase_sub_le
 #print axioms exists_character_test_of_selected_entries
+#print axioms balanced_triple_clip_lower
+#print axioms unbalanced_triple_clip
+#print axioms inner_triple_clip_lower
+#print axioms symmetric_triple_cutoff
+#print axioms triple_clip_local_budget
 #print axioms odd_composite_cycle_moment
 #print axioms half_mass_of_proxy_dominates_error
 #print axioms degree_five_mean_constant
