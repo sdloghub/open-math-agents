@@ -951,6 +951,55 @@ theorem five_factor_negative_band {p q a b c x : ℝ}
   simp only [lt_min_iff] at hpos
   constructor <;> linarith [hpos.1, hpos.2.2.2]
 
+/-- Overlap of a divisor interval with the logarithmic cutoff band. -/
+noncomputable def bandOverlap (a s : ℝ) : ℝ :=
+  max 0 (min (s+a) (11/20) - max s (9/20))
+
+theorem bandOverlap_reflect (a s : ℝ) :
+    bandOverlap a (1-a-s) = bandOverlap a s := by
+  unfold bandOverlap
+  congr 1
+  simp only [min_def, max_def]
+  split_ifs <;> linarith
+
+/-- For a box of exponents the minimum overlap occurs at a left or
+right endpoint, with the smallest allowed width. -/
+theorem bandOverlap_box_lower {a b s l r : ℝ}
+    (ha : a ≤ b) (hl : l ≤ s) (hr : s ≤ r) :
+    min (bandOverlap a l) (bandOverlap a r) ≤ bandOverlap b s := by
+  unfold bandOverlap
+  by_cases h : s ≤ 9/20
+  · apply (min_le_left _ _).trans
+    apply max_le_max le_rfl
+    rw [max_eq_right (hl.trans h), max_eq_right h]
+    exact sub_le_sub (min_le_min (add_le_add hl ha) le_rfl) le_rfl
+  · apply (min_le_right _ _).trans
+    apply max_le_max le_rfl
+    rw [max_eq_left (by linarith : 9/20 ≤ r), max_eq_left (by linarith : 9/20 ≤ s)]
+    simp only [min_def]
+    split_ifs <;> linarith
+
+/-- The cofactor has four primes with exponents b,c,q,p. Complementing
+divisors inside it reduces the loss to three pairs minus four singles. -/
+theorem five_factor_overlap_identity {a b c q p : ℝ}
+    (hs : a+b+c+q+p = 1) (ha : a ≤ 9/20) :
+    let L := bandOverlap a
+    L 0 - (L b + L c + L q + L p) +
+      (L (b+c) + L (b+q) + L (b+p) + L (c+q) + L (c+p) + L (q+p)) -
+      (L (b+c+q) + L (b+c+p) + L (b+q+p) + L (c+q+p)) + L (b+c+q+p) =
+      2 * ((L (b+c) + L (b+q) + L (c+q)) - (L b + L c + L q + L p)) := by
+  dsimp only
+  have hz : bandOverlap a 0 = 0 := by
+    unfold bandOverlap
+    exact max_eq_left (by linarith [min_le_left (0+a) (11/20 : ℝ), le_max_right 0 (9/20 : ℝ)])
+  have refl (s t : ℝ) (he : s+t = 1-a) : bandOverlap a s = bandOverlap a t := by
+    rw [show s = 1-a-t by linarith, bandOverlap_reflect]
+  rw [refl (b+c+q+p) 0 (by linarith), refl (b+c+q) p (by linarith),
+    refl (b+c+p) q (by linarith), refl (b+q+p) c (by linarith),
+    refl (c+q+p) b (by linarith), refl (b+p) (c+q) (by linarith),
+    refl (c+p) (b+q) (by linarith), refl (q+p) (b+c) (by linarith), hz]
+  ring
+
 /-- On a fixed coprime divisor slice, the upper Möbius sum depends only on
 cofactor divisors that cross the cutoff when multiplied by the full slice divisor. -/
 theorem upper_moebius_divisor_slice {a m : ℕ} (ha : a ≠ 1) (ham : a.Coprime m) (K : ℕ) :
@@ -2320,6 +2369,9 @@ theorem oppermann_central_row_step {n x m : ℝ} (hn : 25 ≤ n)
 #print axioms two_small_prime_ramp
 #print axioms three_small_prime_ramp
 #print axioms five_factor_negative_band
+#print axioms bandOverlap_reflect
+#print axioms bandOverlap_box_lower
+#print axioms five_factor_overlap_identity
 #print axioms cofactor_window_iff
 #print axioms moebius_cofactor_boundary
 #print axioms moebius_complementary_boundary
