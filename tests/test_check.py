@@ -65,7 +65,10 @@ for line in err:
 """
 
 FAKE_LAKE = """#!/usr/bin/env bash
-if [[ $1 == build ]]; then exit 0; fi
+if [[ $1 == build ]]; then
+  printf '%s\\n' "$2" > "$OMA_TEST_COMPILED.build"
+  exit 0
+fi
 src="${@: -1}"
 [[ $1 == env && $2 == lean && $3 == --json && -s $src ]] || exit 97
 printf '%s\\n' "${*:4:$#-4}" > "$OMA_TEST_COMPILED.flags"
@@ -216,6 +219,8 @@ class CheckTest(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
             data["_flags"] = (work / "compiled.flags").read_text(encoding="utf-8").strip()
             data["_src"] = (work / "compiled.src").read_text(encoding="utf-8")
+            build_file = work / "compiled.build"
+            data["_build"] = build_file.read_text(encoding="utf-8").strip() if build_file.is_file() else ""
             return data
 
     def test_lint_failure_skips_batch_project_setup(self):
@@ -567,6 +572,23 @@ class CheckTest(unittest.TestCase):
                     self.check(log, 1, "rejected", "does not compile", compiler_exit=1)
         finally:
             shutil.rmtree(Path(self.fc) / ".lake" / "packages" / "testpkg")
+
+    def test_dotted_arxiv_guillemet_module_import(self):
+        catalog = json.loads((self.root / "data/catalog.json").read_text(encoding="utf-8"))
+        d = next(p for p in catalog["problems"] if p["id"] == "Arxiv.math.0608009.dixmier_conjecture.variants.dimension_one")
+        want_mod = "FormalConjectures.Arxiv.«math.0608009».DixmierConjecture"
+        sub = f"proofs/{d['id']}.lean"
+        (self.root / sub).write_text(
+            f"import {want_mod}\n\ntheorem OMA.solution : type_of% @{d['decl']} := by\n  exact?\n",
+            encoding="utf-8",
+        )
+        try:
+            verdict = self.check(NO_AXIOMS, 0, "accepted", ACCEPTED, submission=sub)
+            self.assertEqual(verdict["imports"], want_mod)
+            self.assertEqual(verdict["_build"], want_mod)
+            self.assertIn(f"#oma_guard proof OMA.solution @{d['decl']}", verdict["_src"])
+        finally:
+            (self.root / sub).unlink(missing_ok=True)
 
     def test_compiler_exit(self):
         for code, reason in ((1, "does not compile"), (124, "timeout: over 30 minutes"), (137, "does not compile (exit 137: killed)"), (2, "does not compile (exit 2)")):

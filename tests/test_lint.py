@@ -449,6 +449,23 @@ lint(PF, PROOF_HEAD + "lemma e : Subtype.val '' B0 = t \u2227 \u03c1 \u207b\u00b
      "def j := \u2211' c':\u2115,wP c'* U\n".replace("sorry", "rfl") + f"{T} := by\n  exact?\n", True,
      name="proof: quotes after symbols as used on main (\u207b\u00b9' s2, '' K', \u03a3' g'', \u2200' \u2200') are fine")
 
+# ---- dotted arXiv directories (Lean requires guillemet-escaped module segments, e.g. «math.0608009») ---------------
+D = next(p for p in CAT["problems"] if p["id"] == "Arxiv.math.0608009.dixmier_conjecture.variants.dimension_one")
+DF = f"proofs/{D['id']}.lean"
+D_MOD = "FormalConjectures.Arxiv.«math.0608009».DixmierConjecture"
+D_RAW = "FormalConjectures.Arxiv.math.0608009.DixmierConjecture"
+d_out = lint(DF, f"import {D_MOD}\n\ntheorem OMA.solution : type_of% @{D['decl']} := by\n  exact?\n",
+             True, name="proof: dotted arXiv directory with guillemet-escaped import")
+if d_out.get("imports") != D_MOD:
+    print("FAIL proof: dotted arXiv imports field", d_out)
+    failures += 1
+lint(DF, f"import {D_RAW}\n\ntheorem OMA.solution : type_of% @{D['decl']} := by\n  exact?\n",
+     False, f"first line must be: import {D_MOD}", "proof: unescaped dotted arXiv import refused")
+(proj / "OMAReductions" / "R_dixmier.lean").write_text(f"import {D_MOD}\nlemma h : True := trivial\n", encoding="utf-8")
+lint_mode(["--merged", "fc", "OMAReductions.R_dixmier"], True,
+          name="--merged: guillemet-escaped dotted arXiv import is fine",
+          checked=["OMAReductions/R_dixmier.lean"])
+
 shutil.rmtree(tmp)
 print(f"\n{'ALL PASSED' if not failures else f'{failures} FAILED'}")
 sys.exit(1 if failures else 0)

@@ -681,11 +681,24 @@ def read_code(p):
     return code
 
 
+_PLAIN_MODULE_PART = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def problem_module(p):
+    """Lean module name for a catalogue problem, quoting path segments Lean cannot parse bare (e.g. math.0608009)."""
+    file_path = p.get("file") or ""
+    if file_path.endswith(".lean"):
+        parts = [seg for seg in file_path[:-5].replace("\\", "/").split("/") if seg]
+        if parts:
+            return ".".join(seg if _PLAIN_MODULE_PART.fullmatch(seg) else f"\u00ab{seg}\u00bb" for seg in parts)
+    return p["module"]
+
+
 def describe_target(tid):
     """What a reduction or a step may target: a catalogue problem, or a step of a merged reduction."""
     if tid in PROBLEMS:
         p = PROBLEMS[tid]
-        return {"kind": p["kind"], "import": p["module"], "statement": f"type_of% @{p['decl']}", "decl": p["decl"]}
+        return {"kind": p["kind"], "import": problem_module(p), "statement": f"type_of% @{p['decl']}", "decl": p["decl"]}
     if is_extra(tid):
         # provable only once its statement is merged
         statement_file = f"statements/{tid}.lean"

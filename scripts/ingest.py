@@ -136,7 +136,8 @@ def parse_file(path, rel):
     text = open(path, encoding="utf-8").read()
     lines = text.splitlines()
     module = "FormalConjectures." + ".".join(
-        "«%s»" % p if re.match(r"^\d", p) else p for p in rel[len("FormalConjectures/"):-5].split("/")
+        p if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", p) else "«%s»" % p
+        for p in rel[len("FormalConjectures/"):-5].split("/")
     )
     title = file_title(text)
     refs = file_refs(text)
@@ -309,7 +310,7 @@ def main():
             if not fn.endswith(".lean"):
                 continue
             path = os.path.join(dirpath, fn)
-            rel = os.path.relpath(path, FC)
+            rel = os.path.relpath(path, FC).replace(os.sep, "/")
             try:
                 entries += parse_file(path, rel)
             except Exception as ex:  # one bad file must not kill the catalogue
